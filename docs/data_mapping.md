@@ -51,8 +51,10 @@ Dokumen ini memetakan alur transformasi kolom dari sumber **Bronze (Raw)** → *
 ## 3. Mapping Integrasi `Fact_Biaya_BBM_Unit` & Data Mart (`mart_db`)
 
 1. **Integrasi `Fact_Biaya_BBM_Unit` (Alternatif A — Tahun Acuan 2024):**
-   - Mengambil setiap unit dari `Fact_Unit_Mobil` (`fact_unit_key`, `mileage_kmpl`, `kms_per_tahun`) + `Dim_Mobil` (`fuel_type`).
-   - Melakukan *join* ke `Fact_Harga_BBM` tepat pada `Dim_Negara.country = 'Indonesia'` dan `Dim_Waktu.tahun = 2024`.
+   - Mengambil setiap unit dari `Fact_Unit_Mobil` (`fact_unit_key`, `mobil_key`, `mileage_kmpl`, `kms_per_tahun`) + `Dim_Mobil` (`fuel_type`).
+   - Melakukan *join* ke `Fact_Harga_BBM` tepat pada `Dim_Negara.country = 'Indonesia'` dan `Dim_Waktu.tahun = 2024` (ETL memvalidasi bahwa `waktu_key` = `2024` dan `negara_key` = `Indonesia`).
+   - Meneruskan `mobil_key` dari `Fact_Unit_Mobil` ke `Fact_Biaya_BBM_Unit` sebagai *conformed dimension* (dijaga konsistensinya oleh *composite FK* `(fact_unit_key, mobil_key)`).
+   - Memastikan **tepat satu** baris `Fact_Biaya_BBM_Unit` terbentuk untuk setiap baris `Fact_Unit_Mobil` yang berhasil dimuat (termasuk `CNG` dengan nilai harga/biaya `NULL`), serta menjalankan validasi kelengkapan (`COUNT(Fact_Biaya_BBM_Unit) = COUNT(Fact_Unit_Mobil)` dan tidak ada `fact_unit_key` yang tertinggal).
    - Memilih `harga_bbm_usd_per_liter`:
      - `fuel_type = 'Petrol'` → `gasoline_usd_per_liter`
      - `fuel_type = 'Diesel'` → `diesel_usd_per_liter`
@@ -63,4 +65,4 @@ Dokumen ini memetakan alur transformasi kolom dari sumber **Bronze (Raw)** → *
 2. **Data Mart (`mart_db` — 2 Data Mart Logis, 3 View):**
    - **`vw_mart_inventaris` (Inventaris Mart):** `Fact_Unit_Mobil` + `Dim_Waktu` (`manufacturing_waktu_key` & `registration_waktu_key`) + `Dim_Mobil` + `Dim_Transmisi` + `Dim_Kepemilikan` + `Dim_Asuransi`.
    - **`vw_mart_harga_bbm` (Analisis BBM Mart):** `Fact_Harga_BBM` + `Dim_Waktu` + `Dim_Negara` + `Dim_Tingkat_Harga`.
-   - **`vw_mart_biaya_bbm_unit` (Analisis BBM Mart):** `Fact_Biaya_BBM_Unit` + `Fact_Unit_Mobil` + `Dim_Mobil` (via `Fact_Unit_Mobil.mobil_key`) + `Dim_Waktu` + `Dim_Negara` + `Fact_Harga_BBM` (join 1:1 pada `(waktu_key, negara_key)` sehingga tidak terjadi perkalian baris).
+   - **`vw_mart_biaya_bbm_unit` (Analisis BBM Mart):** `Fact_Biaya_BBM_Unit` + `Fact_Unit_Mobil` + `Dim_Mobil` (melalui `Fact_Biaya_BBM_Unit.mobil_key` yang konsisten dengan `Fact_Unit_Mobil.mobil_key`) + `Dim_Waktu` + `Dim_Negara` + `Fact_Harga_BBM` (join 1:1 pada `(waktu_key, negara_key)` sehingga tidak terjadi perkalian baris).

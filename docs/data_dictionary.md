@@ -78,7 +78,7 @@ Satu `batch_id` dapat memiliki banyak baris log (satu baris per tahap ETL).
 | Kolom | Tipe Data | Constraint | Keterangan |
 |---|---|---|---|
 | `tingkat_harga_key` | `INT` | `AUTO_INCREMENT PRIMARY KEY` | Surrogate key |
-| `price_tier` | `VARCHAR(50)` | `NOT NULL UNIQUE` | Business key kategori tingkat harga BBM (`Very Low (<$0.30)`, `Low ($0.30–$0.70)`, `Medium ($0.70–$1.10)`, `High ($1.10–$1.60)`, `Very High (>$1.60)`) |
+| `price_tier` | `VARCHAR(50)` | `NOT NULL UNIQUE` | Business key kategori tingkat **harga bensin (`gasoline_usd_per_liter`)** dari dataset sumber (`Very Low (<$0.30)`, `Low ($0.30–$0.70)`, `Medium ($0.70–$1.10)`, `High ($1.10–$1.60)`, `Very High (>$1.60)`), bukan kategori harga solar |
 | `tier_order` | `TINYINT` | `NOT NULL` | Urutan tingkat harga (`1`–`5`) untuk sorting di Power BI |
 | `min_usd_per_liter` | `DECIMAL(6,2)` | `NULL` | Batas bawah kategori (USD/liter) |
 | `max_usd_per_liter` | `DECIMAL(6,2)` | `NULL` | Batas atas kategori (USD/liter) |
@@ -117,6 +117,7 @@ Satu `batch_id` dapat memiliki banyak baris log (satu baris per tahap ETL).
 #### 1) `Fact_Unit_Mobil`
 - **Grain:** Satu baris untuk satu rekaman unit kendaraan yang lolos validasi dan deduplikasi (`is_exact_duplicate = 0`).
 - **Role-Playing `Dim_Waktu`:** Menggunakan `manufacturing_waktu_key` dan `registration_waktu_key`.
+- **Composite Unique Index:** `UNIQUE (fact_unit_key, mobil_key)` (`uq_fact_unit_mobil_key_pair`) untuk mendukung integritas referensial komposit dari `Fact_Biaya_BBM_Unit`.
 
 | Kolom | Tipe Data | Constraint | Keterangan |
 |---|---|---|---|
@@ -159,16 +160,17 @@ Satu `batch_id` dapat memiliki banyak baris log (satu baris per tahap ETL).
 | `batch_id` | `VARCHAR(64)` | `NOT NULL` | Lineage batch ETL |
 
 #### 3) `Fact_Biaya_BBM_Unit`
-- **Grain (Keputusan Sementara — Alternatif A):** Satu rekaman kendaraan yang lolos validasi dan deduplikasi pada tahun acuan harga BBM `2024` dan negara acuan `Indonesia`.
-- **Unique Constraint Grain:** `UNIQUE (fact_unit_key, waktu_key, negara_key)` (`uq_fact_biaya_bbm_grain`).
-- Tidak menyimpan `tingkat_harga_key` (digunakan pada `Fact_Harga_BBM`) maupun `mobil_key` redundan (diperoleh melalui `Fact_Unit_Mobil`).
+- **Grain (Alternatif A):** Satu rekaman kendaraan yang lolos validasi dan deduplikasi pada tahun acuan harga BBM `2024` dan negara acuan `Indonesia`. Secara struktural relasi `Fact_Unit_Mobil` → `Fact_Biaya_BBM_Unit` memiliki kardinalitas **`1:0..1`** karena `UNIQUE (fact_unit_key)` menjamin *maksimal* satu rekaman biaya per unit. Secara operasional, ETL **wajib** menghasilkan **tepat satu** rekaman `Fact_Biaya_BBM_Unit` untuk setiap `Fact_Unit_Mobil` yang berhasil dimuat (termasuk kendaraan `CNG`, dengan `harga_bbm_usd_per_liter`, `biaya_bbm_per_km_usd`, dan `estimasi_total_biaya_bbm_usd` bernilai `NULL`), disertai validasi kelengkapan agar tidak ada unit yang terlewat.
+- **Unique Constraint Grain:** `UNIQUE (fact_unit_key)` (`uq_fact_biaya_bbm_unit`).
+- **Conformed Dimension `Dim_Mobil`:** Menyimpan `mobil_key` sebagai FK langsung ke `Dim_Mobil` untuk mendukung analisis lintas fakta (`Fact_Unit_Mobil` & `Fact_Biaya_BBM_Unit`). Konsistensi antara `fact_unit_key` dan `mobil_key` dijaga melalui **composite foreign key** `(fact_unit_key, mobil_key) REFERENCES Fact_Unit_Mobil(fact_unit_key, mobil_key)` serta validasi ETL. Tidak menyimpan `tingkat_harga_key` (digunakan pada `Fact_Harga_BBM`).
 
 | Kolom | Tipe Data | Constraint | Keterangan |
 |---|---|---|---|
 | `fact_biaya_key` | `INT` | `AUTO_INCREMENT PRIMARY KEY` | Surrogate key fakta |
-| `fact_unit_key` | `INT` | `NOT NULL FK -> Fact_Unit_Mobil(fact_unit_key)` | Referensi unit kendaraan (bagian dari grain unik) |
-| `waktu_key` | `INT` | `NOT NULL FK -> Dim_Waktu(waktu_key)` | Tahun acuan harga BBM `2024` (bagian dari grain unik) |
-| `negara_key` | `INT` | `NOT NULL FK -> Dim_Negara(negara_key)` | Negara acuan `Indonesia` (bagian dari grain unik) |
+| `fact_unit_key` | `INT` | `NOT NULL UNIQUE`, `FK -> Fact_Unit_Mobil(fact_unit_key)` | Referensi unit kendaraan (1:1 dengan `Fact_Unit_Mobil`) |
+| `mobil_key` | `INT` | `NOT NULL`, `FK -> Dim_Mobil(mobil_key)`, `Composite FK (fact_unit_key, mobil_key) -> Fact_Unit_Mobil` | Conformed dimension profil kendaraan (dijamin konsisten dengan `Fact_Unit_Mobil.mobil_key`) |
+| `waktu_key` | `INT` | `NOT NULL FK -> Dim_Waktu(waktu_key)` | Tahun acuan harga BBM `2024` (divalidasi ETL) |
+| `negara_key` | `INT` | `NOT NULL FK -> Dim_Negara(negara_key)` | Negara acuan `Indonesia` (divalidasi ETL) |
 | `harga_bbm_usd_per_liter` | `DECIMAL(10,4)` | `NULL` | Gasoline untuk `Petrol`, Diesel untuk `Diesel`, `NULL` untuk `CNG` |
 | `estimasi_jarak_tempuh_km` | `DECIMAL(12,2)` | `NOT NULL` | Estimasi annualisasi odometer (`kms_driven / GREATEST(2024 - manufacturing_year, 1)`) |
 | `biaya_bbm_per_km_usd` | `DECIMAL(10,6)` | `NULL` | `harga_bbm_usd_per_liter / mileage_kmpl` |

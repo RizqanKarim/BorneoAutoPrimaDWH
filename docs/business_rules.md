@@ -52,8 +52,10 @@ Dokumen ini merangkum aturan bisnis, aturan kualitas data (*cleansing & validati
 - **Indonesia** dipertahankan sebagai negara referensi pada `Fact_Biaya_BBM_Unit` sesuai konteks studi kasus **Borneo Auto Prima** di Banjarmasin.
 - **Disclaimer:** Karena dataset mobil berasal dari karakteristik pasar India, angka biaya BBM merupakan **estimasi menggunakan harga BBM Indonesia terhadap karakteristik kendaraan dataset**, bukan biaya operasional aktual di lapangan.
 
-### 5.2 Grain & Rumus (Keputusan Sementara: Alternatif A)
-- **Grain:** Satu rekaman kendaraan yang lolos validasi dan deduplikasi pada **tahun acuan harga BBM `2024`** dan negara acuan **`Indonesia`**, dijaga oleh `UNIQUE (fact_unit_key, waktu_key, negara_key)`.
+### 5.2 Grain & Rumus (Alternatif A — Disetujui)
+- **Grain & Kardinalitas:** Satu rekaman kendaraan yang lolos validasi dan deduplikasi pada **tahun acuan harga BBM `2024`** dan negara acuan **`Indonesia`**. Secara skema relasional (`UNIQUE (fact_unit_key)`), kardinalitas `Fact_Unit_Mobil` → `Fact_Biaya_BBM_Unit` adalah **`1:0..1`** (maksimal satu rekaman biaya per unit). Namun secara aturan ETL, pipeline **wajib** menghasilkan **tepat satu** rekaman `Fact_Biaya_BBM_Unit` untuk setiap `Fact_Unit_Mobil` yang berhasil dimuat—termasuk unit berbahan bakar `CNG` (nilai `harga_bbm_usd_per_liter`, `biaya_bbm_per_km_usd`, dan `estimasi_total_biaya_bbm_usd` bernilai `NULL`).
+- **Validasi Kelengkapan & Referensi:** ETL wajib memvalidasi bahwa: (1) seluruh baris `Fact_Biaya_BBM_Unit` menggunakan `waktu_key` tahun `2024` dan `negara_key` negara `Indonesia`, dan (2) tidak ada `fact_unit_key` di `Fact_Unit_Mobil` yang terlewat pada `Fact_Biaya_BBM_Unit` (`LEFT JOIN` check = 0 baris kosong).
+- **Conformed Dimension `Dim_Mobil`:** `Fact_Biaya_BBM_Unit` menyimpan `mobil_key` langsung ke `Dim_Mobil` untuk mendukung analisis lintas fakta bersama `Fact_Unit_Mobil`. Konsistensi `mobil_key` antar kedua tabel fakta dijamin oleh *composite foreign key* `(fact_unit_key, mobil_key) REFERENCES Fact_Unit_Mobil(fact_unit_key, mobil_key)` dan validasi ETL.
 - **Estimasi jarak tempuh tahunan:**
   `estimasi_jarak_tempuh_km = kms_driven / GREATEST(2024 - manufacturing_year, 1)`
   *(Merupakan estimasi annualisasi odometer, bukan histori aktual jarak tempuh per tahun).*
