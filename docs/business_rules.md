@@ -1,76 +1,59 @@
 # Business Rules & Data Quality — Borneo Auto Prima DWH
 
-Dokumen ini merangkum aturan bisnis, aturan kualitas data (*cleansing & validation*), dan keputusan arsitektur yang mengacu pada Laporan UAS Bab I–II serta hasil profiling data aktual.
+Dokumen ini merangkum aturan bisnis, kualitas data, dan strategi ETL yang diselaraskan dengan Laporan UAS Bab I–II serta bukti profiling pada [data_profiling.md](data_profiling.md).
 
 ---
 
-## 1. Aturan Duplikasi (`Used Car Dataset`)
-- Ditemukan **424 baris duplikat persis** dari `1.553` baris (`27,3%`).
-- **Keterbatasan Identifikasi Unit:** Dataset tidak memiliki kolom ID kendaraan unik (VIN, nomor rangka, atau nomor polisi). Oleh karena itu, rekaman non-duplikat tidak menjamin identitas fisik kendaraan yang unik, dan dua baris identik tidak dapat dipastikan 100% sebagai satu kendaraan fisik yang sama atau dua unit dengan spesifikasi identik.
-- **Aturan ETL:**
-  1. Seluruh `1.553` baris tetap dipertahankan utuh pada `stg_used_cars_raw` (Bronze) dengan `source_row_number`.
-  2. Pada Silver (`stg_used_cars_clean`), baris duplikat persis ditandai `is_exact_duplicate = 1` (baris pertama dipertahankan sebagai `0`) dan tetap menyimpan `source_raw_row_id`.
-  3. Pada `Fact_Unit_Mobil` (Gold), **keputusan sementara:** hanya rekaman non-duplikat (`is_exact_duplicate = 0`) yang dimuat ke fakta utama agar total unit pada dashboard tidak terhitung ganda.
+## 1. Pengamanan Stable Source Key & Aturan Duplikasi (`Used Car Dataset`)
+- **Identitas Stabil Sumber & Hash File:**
+  - `raw_row_id` hanya menjadi ID teknis per batch di `staging_unit_raw`. Identitas stabil antar eksekusi ETL untuk dataset yang sama adalah **`(source_dataset_id, source_row_number)`**, dilengkapi **`row_hash`** (SHA-256 isi baris) dan **`source_file_hash`** (SHA-256 file CSV sumber pada `dwh_db.etl_audit_log` dan staging raw).
+  - `source_row_number` **tidak boleh** dianggap sebagai identitas fisik kendaraan (karena dataset tidak memiliki VIN/nomor rangka).
+- **Aturan Perubahan Hash File & Baris:**
+  - **Jika `source_file_hash` identik:** Sumber dianggap sama; proses *upsert* idempoten ke Silver/Gold berjalan normal tanpa menimbulkan duplikasi di Gold.
+  - **Jika `source_file_hash` berbeda:** ETL **tidak boleh** langsung mengasumsikan `source_row_number` masih menunjuk kendaraan yang sama. Proses otomatis **dihentikan (`HALTED_HASH_CHANGE`)**, peringatan dicatat pada `dwh_db.etl_audit_log`, dan perubahan versi dataset wajib ditinjau serta dicatat secara eksplisit sebelum pemuatan Gold dilanjutkan.
+  - **Pembaruan Fakta Biaya Tahunan Saat Atribut Kendaraan Berubah (Setelah Review Versi):** Jika atribut kendaraan (mis. `manufacturing_year`, `kms_driven`, `mileage_kmpl`, `fuel_type`) diperbarui melalui versi dataset yang disetujui, dalam transaksi InnoDB yang sama ETL menghapus baris `Fact_Biaya_BBM_Unit` untuk `fact_unit_key` terkait yang berada di luar rentang tahun baru (`< manufacturing_year + 1` atau `> 2024`), lalu melakukan *upsert* pada rentang `manufacturing_year + 1` s.d. `2024`.
+- **Duplikasi (`424` dari `1.553` baris):** Dataset tidak memiliki VIN atau nomor rangka, sehingga identitas fisik kendaraan tidak dapat dipastikan 100%. Seluruh `1.553` baris dipertahankan di `staging_unit_raw`; pada `staging_unit_clean` ditandai `is_exact_duplicate` dan `duplicate_group_id`; dan hanya **satu perwakilan** dari setiap kelompok duplikat persis (`is_exact_duplicate = 0`) yang dimuat ke `Fact_Unit_Mobil`.
 
 ---
 
-## 2. Aturan Pergeseran Kolom (`50` Baris Terindikasi)
-- **48 baris:** Kolom `ownsership` terisi kapasitas mesin (`1995 cc`, `1498 cc`, dll.), `transmission` terisi tahun (`2017`, `2014`, dll.), dan `manufacturing_year` terisi `'Power Steering'`/`'Power Windows Front'`.
-- **2 baris (baris 800 & 820):** Pergeseran terjadi sejak kolom `registration_year` (`'Third Party insurance'`).
-- **Aturan ETL:**
-  - Tidak ada baris yang dihapus tanpa pencatatan.
-  - Pemulihan hanya dilakukan jika pemetaan kolom dapat dibuktikan secara deterministik. Baris yang pergeseran kolom wajibnya (`fuel_type`, `transmission`, `ownership`, `manufacturing_year`, `seats`) tidak dapat dipulihkan dengan yakin dimasukkan ke `stg_used_cars_rejected` (serta diekspor ke `data/rejected/`) beserta `source_row_number` dan `reject_reason`.
+## 2. Aturan Pergeseran Kolom & Validasi Atribut
+- **Pergeseran Kolom (`50` baris):** Baris dengan pergeseran kolom wajib (`48` baris berisi `'cc'` di `ownsership` + `2` baris CSV `800` & `820`) yang tidak dapat dipulihkan secara deterministik dimasukkan ke `staging_unit_rejected` beserta `source_row_number` dan `reject_reason`.
+- **Validasi `seats`:** Hanya `{4, 5, 6, 7, 8}` yang valid berdasarkan profiling aktual.
 
 ---
 
-## 3. Aturan Validasi Atribut & Anomali Numerik
-- **Validasi `seats`:** Nilai valid yang diakui berdasarkan profiling aktual adalah **`4`, `5`, `6`, `7`, dan `8`**. Nilai di luar himpunan tersebut (mis. `67000` pada baris bergeser) tidak diasumsikan valid dan diproses melalui pengecekan pergeseran/penolakan.
-- **`max_power(bhp)`:** Seluruh `1.553` baris identik dengan `engine(cc)`. Kolom ini bernilai `NULL` pada Silver & `Fact_Unit_Mobil`, dan **tidak digunakan** sebagai ukuran analisis.
-- **Validasi numerik pada `Fact_Unit_Mobil` tanpa membuang seluruh baris:**
-  - `mileage(kmpl) > 50` (terdeteksi `174` baris non-shifted) → set `NULL`, flag `ANOMALY_MILEAGE`.
-  - `engine(cc) < 500` (`42` baris) atau `> 10.000` (`43` baris) → set `NULL`, flag `ANOMALY_ENGINE`.
-  - `torque(Nm) > 1.000` (`846` baris) → set `NULL`, flag `ANOMALY_TORQUE`.
-  - Nilai pengganti tidak boleh dikarang/diimputasi.
+## 3. Aturan Anomali Numerik
+- **`max_power(bhp)`:** Hasil profiling membuktikan `1.550` baris identik dengan `engine(cc)` dan `3` baris (`515`, `535`, `591`) bernilai kosong pada keduanya. Kolom asli tetap dipertahankan pada `staging_unit_raw`, **tidak dibuatkan kolom `max_power_bhp` di Gold**, tidak dipakai sebagai ukuran analisis, dan tidak dilakukan konversi otomatis nilai `engine(cc)` menjadi daya mesin tanpa bukti pemetaan yang kuat.
+- **`engine_cc`:** Rentang valid **`500 <= engine_cc <= 6.500`** (terbukti pada profiling: mesin asli terbesar `5.461 cc`, sedangkan `46` baris di `6.500–10.000` adalah nilai `max_power` yang bergeser). Nilai di luar `500–6.500` di-set `NULL` + `ANOMALY_ENGINE`.
+- **`mileage_kmpl`:** Validasi **`0 < mileage_kmpl <= 50`** (ambang batas `50 km/l` memisahkan konsumsi mobil penumpang wajar dari `174` baris yang terisi kapasitas mesin `> 50`). Di luar batas → `NULL` + `ANOMALY_MILEAGE`.
+- **`torque_nm`:** Nilai `> 1.000` (`846` baris artefak desimal/RPM) → `NULL` + `ANOMALY_TORQUE`.
+- **`kms_driven`:** *Hard validation* `kms_driven > 0` (tolak/NULL jika `<= 0`). *Warning/outlier review* untuk `kms_driven > 200.000` atau `kms_per_tahun > 50.000` (tetap dimuat dengan flag `OUTLIER_KMS_WARNING`).
 
 ---
 
-## 4. Aturan Standardisasi & Natural Key `Dim_Mobil`
-- Rename `ownsership` → `ownership`.
-- Normalisasi `insurance_validity`: `'Third Party insurance'` → `'Third Party'`.
-- Seragamkan `registration_year`: `MMM-YY` (mis. `Jul-17` → `2017`) dan `YYYY` menjadi tahun numerik 4 digit (dipetakan ke `registration_waktu_key` pada `Fact_Unit_Mobil`).
-- Standarkan `fuel_type` (`Petrol`, `Diesel`, `CNG`) dan `transmission` (`Manual`, `Automatic`).
-- **Business Key `Dim_Mobil` & Penanganan Konflik:**
-  - Business key yang digunakan adalah kombinasi **`(car_name_clean, fuel_type, seats)`** (`UNIQUE`).
-  - `brand` dan `model` diturunkan secara deterministik dari `car_name_clean`, sehingga tidak menimbulkan konflik untuk `car_name_clean` yang sama.
-  - Jika nama kendaraan sama memiliki `fuel_type` atau `seats` berbeda, kombinasi tersebut membentuk profil baris tersendiri di `Dim_Mobil`. Proses *upsert* SCD Type 1 memperbarui `brand`, `model`, `batch_id`, dan `updated_at` secara idempoten.
+## 4. Aturan Data Eksternal & Rumus BBM
+- **Batasan Kolom Silver & Gold:** Hanya `7` kolom (`year`, `country`, `gasoline_usd_per_liter`, `diesel_usd_per_liter`, `inflation_deflator_2024`, `oil_price_shock_idx`, `price_tier`). `Dim_Negara` hanya memuat `country`; `Dim_Waktu` hanya memuat `tahun`.
+- **Harga Riil 2024:**
+  - `gasoline_real_2024usd = gasoline_usd_per_liter * inflation_deflator_2024`
+  - `diesel_real_2024usd = diesel_usd_per_liter * inflation_deflator_2024`
+- **Selisih Harga BBM:**
+  - `selisih_harga_bbm_usd = diesel_usd_per_liter - gasoline_usd_per_liter` *(nilai positif = solar lebih mahal daripada bensin)*.
+- **Klasifikasi `Dim_Tingkat_Harga`:** `price_tier` merepresentasikan kategori **harga bensin (`gasoline_usd_per_liter`)**, bukan harga solar.
 
 ---
 
-## 5. Negara Referensi & Grain `Fact_Biaya_BBM_Unit`
-
-### 5.1 Negara Referensi (`Indonesia`)
-- **Indonesia** dipertahankan sebagai negara referensi pada `Fact_Biaya_BBM_Unit` sesuai konteks studi kasus **Borneo Auto Prima** di Banjarmasin.
-- **Disclaimer:** Karena dataset mobil berasal dari karakteristik pasar India, angka biaya BBM merupakan **estimasi menggunakan harga BBM Indonesia terhadap karakteristik kendaraan dataset**, bukan biaya operasional aktual di lapangan.
-
-### 5.2 Grain & Rumus (Alternatif A — Disetujui)
-- **Grain & Kardinalitas:** Satu rekaman kendaraan yang lolos validasi dan deduplikasi pada **tahun acuan harga BBM `2024`** dan negara acuan **`Indonesia`**. Secara skema relasional (`UNIQUE (fact_unit_key)`), kardinalitas `Fact_Unit_Mobil` → `Fact_Biaya_BBM_Unit` adalah **`1:0..1`** (maksimal satu rekaman biaya per unit). Namun secara aturan ETL, pipeline **wajib** menghasilkan **tepat satu** rekaman `Fact_Biaya_BBM_Unit` untuk setiap `Fact_Unit_Mobil` yang berhasil dimuat—termasuk unit berbahan bakar `CNG` (nilai `harga_bbm_usd_per_liter`, `biaya_bbm_per_km_usd`, dan `estimasi_total_biaya_bbm_usd` bernilai `NULL`).
-- **Validasi Kelengkapan & Referensi:** ETL wajib memvalidasi bahwa: (1) seluruh baris `Fact_Biaya_BBM_Unit` menggunakan `waktu_key` tahun `2024` dan `negara_key` negara `Indonesia`, dan (2) tidak ada `fact_unit_key` di `Fact_Unit_Mobil` yang terlewat pada `Fact_Biaya_BBM_Unit` (`LEFT JOIN` check = 0 baris kosong).
-- **Conformed Dimension `Dim_Mobil`:** `Fact_Biaya_BBM_Unit` menyimpan `mobil_key` langsung ke `Dim_Mobil` untuk mendukung analisis lintas fakta bersama `Fact_Unit_Mobil`. Konsistensi `mobil_key` antar kedua tabel fakta dijamin oleh *composite foreign key* `(fact_unit_key, mobil_key) REFERENCES Fact_Unit_Mobil(fact_unit_key, mobil_key)` dan validasi ETL.
-- **Estimasi jarak tempuh tahunan:**
-  `estimasi_jarak_tempuh_km = kms_driven / GREATEST(2024 - manufacturing_year, 1)`
-  *(Merupakan estimasi annualisasi odometer, bukan histori aktual jarak tempuh per tahun).*
-- **Rumus biaya BBM (satuan USD):**
-  - `biaya_bbm_per_km_usd = harga_bbm_usd_per_liter / mileage_kmpl`
-  - `estimasi_total_biaya_bbm_usd = (estimasi_jarak_tempuh_km / mileage_kmpl) * harga_bbm_usd_per_liter`
-  - `Petrol` → `gasoline_usd_per_liter`; `Diesel` → `diesel_usd_per_liter`; `CNG` → `NULL`.
+## 5. Grain Multi-Tahun `Fact_Biaya_BBM_Unit` *(Dasar Audit/Konsultasi — Menunggu Konfirmasi Final)*
+- **Grain & Rentang Tahun:** Satu rekaman kendaraan pada satu tahun pemakaian dari **`manufacturing_year + 1` s.d. `2024`** (jumlah periode = `2024 - manufacturing_year`) dengan negara acuan **`Indonesia`** (`UNIQUE (fact_unit_key, waktu_key, negara_key)`), relasi `Fact_Unit_Mobil` → `Fact_Biaya_BBM_Unit` = **`1:N`**. Contoh: `manufacturing_year = 2020` membentuk `4` baris (`2021`, `2022`, `2023`, `2024`), dan jumlah record per kendaraan harus sama dengan jumlah tahun pemakaian yang dibentuk. *(Catatan: perubahan ke grain multi-tahun mengikuti hasil audit; jika belum tercantum eksplisit pada `Laporan_Bab_I_II.docx`, status persetujuan finalnya ditandai menunggu konfirmasi).*
+- **Annualisasi Odometer:** `kms_per_tahun = kms_driven / GREATEST(2024 - manufacturing_year, 1)`. Setiap tahun pemakaian memakai rata-rata `kms_per_tahun` sebagai **estimasi annualisasi odometer, bukan histori odometer/penggunaan aktual**.
+- **CNG & Kelengkapan:** Kendaraan `CNG` tetap memiliki baris fakta biaya untuk setiap tahun (`manufacturing_year + 1`..`2024`), dengan seluruh kolom harga dan biaya bernilai `NULL`.
+- **Integritas `mobil_key`:** Dijaga melalui *composite FK* `(fact_unit_key, mobil_key) REFERENCES Fact_Unit_Mobil(fact_unit_key, mobil_key)`.
 
 ---
 
-## 6. Strategi Load (Full Refresh Transaksional), Audit, & RBAC
-- **Pemisahan DDL & Runtime ETL:** DDL (pembuatan schema/tabel/constraint) dijalankan terpisah dari transaksi runtime ETL.
-- **Full Refresh Tanpa `TRUNCATE`:** Karena `TRUNCATE` menyebabkan *implicit commit* pada MySQL, proses Full Refresh wajib menggunakan **`DELETE` transaksional** pada tabel InnoDB dalam satu transaksi berurutan sesuai ketergantungan *foreign key*:
-  1. Hapus `Fact_Biaya_BBM_Unit`
-  2. Hapus `Fact_Unit_Mobil` dan `Fact_Harga_BBM`
-  3. Lakukan *upsert* SCD Type 1 pada 7 tabel dimensi (atau `DELETE` + `INSERT` jika refresh penuh dimensi)
-  4. Muat ulang tabel fakta; jika terjadi error, lakukan `ROLLBACK` penuh dan catat `ROLLED_BACK`/`FAILED` pada `etl_batch_log`.
-- **RBAC (`05_rbac.sql`):** Prinsip *least privilege* untuk `etl_user`, `bi_reader` (hanya `SELECT` pada `mart_db`), `dba`, `owner`, `inventory`, `sales`, dan `finance`.
+## 6. Strategi Load ETL: Incremental Idempoten
+- Sesuai Bab II subbab 2.7, strategi utama adalah **incremental load yang idempoten** (bukan *full refresh* sebagai strategi utama) dalam transaksi InnoDB:
+  1. **Dimensi (SCD Type 1):** *Upsert* berdasarkan business key masing-masing (mis. `Dim_Mobil`: `UNIQUE(car_name_clean, fuel_type, seats)`).
+  2. **`Fact_Unit_Mobil`:** *Upsert* idempoten berdasarkan `UNIQUE(source_dataset_id, source_row_number)`.
+  3. **`Fact_Harga_BBM`:** *Upsert* idempoten berdasarkan `UNIQUE(waktu_key, negara_key)`.
+  4. **`Fact_Biaya_BBM_Unit`:** *Upsert* idempoten berdasarkan `UNIQUE(fact_unit_key, waktu_key, negara_key)`.
+- Seluruh proses eksekusi dibungkus transaksi dengan `ROLLBACK` otomatis bila gagal dan dicatat di `dwh_db.etl_audit_log` (lokasi di `dwh_db` sesuai Gambar 2.10 laporan Bab II, dengan hak `SELECT`, `INSERT`, dan `UPDATE` untuk `role_etl`).

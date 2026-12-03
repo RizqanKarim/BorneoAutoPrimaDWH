@@ -1,0 +1,93 @@
+erDiagram
+    Dim_Waktu ||--o{ Fact_Unit_Mobil : "manufacturing_waktu_key (1:N)"
+    Dim_Waktu ||--o{ Fact_Unit_Mobil : "registration_waktu_key (1:N)"
+    Dim_Mobil ||--o{ Fact_Unit_Mobil : "mobil_key (1:N)"
+    Dim_Transmisi ||--o{ Fact_Unit_Mobil : "transmisi_key (1:N)"
+    Dim_Kepemilikan ||--o{ Fact_Unit_Mobil : "kepemilikan_key (1:N)"
+    Dim_Asuransi ||--o{ Fact_Unit_Mobil : "asuransi_key (1:N)"
+
+    Dim_Waktu ||--o{ Fact_Harga_BBM : "waktu_key (1:N)"
+    Dim_Negara ||--o{ Fact_Harga_BBM : "negara_key (1:N)"
+    Dim_Tingkat_Harga ||--o{ Fact_Harga_BBM : "tingkat_harga_key (1:N)"
+
+    Fact_Unit_Mobil ||--o{ Fact_Biaya_BBM_Unit : "fact_unit_key (1:N multi-tahun)"
+    Dim_Mobil ||--o{ Fact_Biaya_BBM_Unit : "mobil_key (1:N)"
+    Dim_Waktu ||--o{ Fact_Biaya_BBM_Unit : "waktu_key mfg+1..2024 (1:N)"
+    Dim_Negara ||--o{ Fact_Biaya_BBM_Unit : "negara_key Indonesia (1:N)"
+
+    Dim_Waktu {
+        INT waktu_key PK
+        SMALLINT tahun UK
+    }
+    Dim_Mobil {
+        INT mobil_key PK
+        VARCHAR car_name_clean "Composite UK (1/3)"
+        VARCHAR brand
+        VARCHAR model
+        VARCHAR fuel_type "Composite UK (2/3)"
+        TINYINT seats "Composite UK (3/3)"
+    }
+    Dim_Negara {
+        INT negara_key PK
+        VARCHAR country UK
+    }
+    Dim_Tingkat_Harga {
+        INT tingkat_harga_key PK
+        VARCHAR price_tier UK "Kategori harga bensin"
+        TINYINT tier_order
+    }
+    Dim_Transmisi {
+        INT transmisi_key PK
+        VARCHAR transmission UK
+    }
+    Dim_Kepemilikan {
+        INT kepemilikan_key PK
+        VARCHAR ownership UK
+        TINYINT ownership_order
+    }
+    Dim_Asuransi {
+        INT asuransi_key PK
+        VARCHAR insurance_validity UK
+    }
+    Fact_Unit_Mobil {
+        INT fact_unit_key PK
+        INT manufacturing_waktu_key FK
+        INT registration_waktu_key FK
+        INT mobil_key FK
+        INT transmisi_key FK
+        INT kepemilikan_key FK
+        INT asuransi_key FK
+        VARCHAR source_dataset_id "Composite UK (1/2)"
+        INT source_row_number "Composite UK (2/2)"
+        CHAR row_hash
+        INT kms_driven
+        INT engine_cc
+        DECIMAL mileage_kmpl
+        DECIMAL torque_nm
+        SMALLINT usia_kendaraan
+        DECIMAL kms_per_tahun
+    }
+    Fact_Harga_BBM {
+        INT fact_harga_bbm_key PK
+        INT waktu_key FK "Composite UK (1/2)"
+        INT negara_key FK "Composite UK (2/2)"
+        INT tingkat_harga_key FK
+        DECIMAL gasoline_usd_per_liter
+        DECIMAL diesel_usd_per_liter
+        DECIMAL selisih_harga_bbm_usd "diesel - gasoline"
+        DECIMAL inflation_deflator_2024
+        DECIMAL gasoline_real_2024usd
+        DECIMAL diesel_real_2024usd
+        DECIMAL oil_price_shock_idx
+    }
+    Fact_Biaya_BBM_Unit {
+        INT fact_biaya_key PK
+        INT fact_unit_key FK "Composite UK (1/3)"
+        INT mobil_key FK
+        INT waktu_key FK "Composite UK (2/3)"
+        INT negara_key FK "Composite UK (3/3)"
+        DECIMAL harga_bbm_usd_per_liter
+        DECIMAL estimasi_jarak_tempuh_km
+        DECIMAL biaya_bbm_per_km_usd
+        DECIMAL estimasi_total_biaya_bbm_usd
+    }

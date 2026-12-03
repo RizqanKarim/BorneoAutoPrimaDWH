@@ -23,5 +23,5 @@ data/processed/*
 data/rejected/*
 !data/rejected/.gitkeep
 
-# Dokumen referensi pribadi
+# Reference academic report (Word)
 docs/reference/
