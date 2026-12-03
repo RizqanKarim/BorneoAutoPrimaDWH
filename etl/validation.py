@@ -66,17 +66,54 @@ def run_all_validations(
         if df["row_hash"].str.len().ne(64).any() or df["source_file_hash"].str.len().ne(64).any():
             errors.append(ValidationIssue("ERROR", "HASH_INVALID", f"Format SHA-256 tidak valid pada {name}."))
 
-    # 2. Exact reconciliation check
-    reconciled_unit = len(ur.clean_df) + ur.clean_duplicate_excluded_count + len(ur.rejected_df)
-    if reconciled_unit != ur.source_row_count:
+    # 2. Exact reconciliation checks:
+    #    raw = clean_staging + rejected
+    #    clean_staging = clean_representative + clean_duplicate
+    #    total_exact_duplicates = clean_duplicate + rejected_duplicate
+    reconciled_raw = len(ur.clean_df) + len(ur.rejected_df)
+    if reconciled_raw != ur.source_row_count:
         errors.append(
             ValidationIssue(
                 "ERROR",
-                "RECONCILIATION_MISMATCH",
-                f"Rekonsiliasi unit gagal: {reconciled_unit} != {ur.source_row_count}.",
-                count=abs(ur.source_row_count - reconciled_unit),
+                "RECONCILIATION_RAW_MISMATCH",
+                f"Rekonsiliasi raw != clean_staging + rejected: {ur.source_row_count} != {reconciled_raw}.",
+                count=abs(ur.source_row_count - reconciled_raw),
             )
         )
+
+    reconciled_clean = ur.representative_count + ur.clean_duplicate_count
+    if reconciled_clean != len(ur.clean_df):
+        errors.append(
+            ValidationIssue(
+                "ERROR",
+                "RECONCILIATION_CLEAN_MISMATCH",
+                f"Rekonsiliasi clean_staging != rep + dup: {len(ur.clean_df)} != {reconciled_clean}.",
+                count=abs(len(ur.clean_df) - reconciled_clean),
+            )
+        )
+
+    if ur.clean_duplicate_count + ur.rejected_duplicate_count != ur.total_exact_duplicates:
+        errors.append(
+            ValidationIssue(
+                "ERROR",
+                "RECONCILIATION_DUP_MISMATCH",
+                "Total duplikat tidak konsisten antara clean_duplicate + rejected_duplicate.",
+            )
+        )
+
+    # Verify disjoint source_row_number mapping for raw_row_id / source_raw_row_id
+    clean_rows_set = set(ur.clean_df["source_row_number"].tolist())
+    rej_rows_set = set(ur.rejected_df["source_row_number"].tolist())
+    raw_rows_set = set(unit_ext.dataframe["source_row_number"].astype(int).tolist())
+    if (clean_rows_set & rej_rows_set) or ((clean_rows_set | rej_rows_set) != raw_rows_set):
+        errors.append(
+            ValidationIssue(
+                "ERROR",
+                "SOURCE_ROW_MAPPING_ERROR",
+                "Pemetaan source_row_number antara raw, clean, dan rejected tidak tepat 1:1.",
+            )
+        )
+
     if len(or_.clean_df) != or_.source_row_count:
         errors.append(
             ValidationIssue(
@@ -91,9 +128,10 @@ def run_all_validations(
     if "max_power_bhp" in cdf.columns or "max_power(bhp)" in cdf.columns:
         errors.append(ValidationIssue("ERROR", "FORBIDDEN_MAX_POWER", "Kolom max_power_bhp tidak boleh ada di output Gold/clean."))
 
-    if (cdf["is_exact_duplicate"] != 0).any():
-        cnt = int((cdf["is_exact_duplicate"] != 0).sum())
-        errors.append(ValidationIssue("ERROR", "DUPLICATE_IN_CLEAN", "Terdapat baris duplikat di clean representatif.", count=cnt))
+    rep_df = ur.representative_df
+    if rep_df["row_hash"].duplicated().any():
+        cnt = int(rep_df["row_hash"].duplicated().sum())
+        errors.append(ValidationIssue("ERROR", "DUPLICATE_IN_REPRESENTATIVE", "Terdapat duplikat pada himpunan representatif (is_exact_duplicate=0).", count=cnt))
 
     for col in ("car_name_clean", "brand", "model", "manufacturing_year", "insurance_validity", "fuel_type", "seats", "kms_driven", "ownership", "transmission"):
         if cdf[col].isna().any():
@@ -152,15 +190,18 @@ def run_all_validations(
         if cnt > 0:
             warnings.append(ValidationIssue("WARNING", code, f"Peringatan kualitas data ({code}).", count=cnt))
     if ur.cng_clean_count > 0:
-        warnings.append(ValidationIssue("WARNING", "CNG_NO_FUEL_PRICE", "Unit CNG tidak memiliki padanan harga BBM di sumber (biaya akan NULL).", count=ur.cng_clean_count))
+        warnings.append(ValidationIssue("WARNING", "CNG_NO_FUEL_PRICE", f"Unit CNG tidak memiliki padanan harga BBM di sumber (clean={ur.cng_clean_count}, rep={ur.cng_representative_count}).", count=ur.cng_representative_count))
 
     summary = {
-        "unit_source": ur.source_row_count,
-        "unit_clean_representatives": len(ur.clean_df),
-        "unit_clean_duplicates_excluded": ur.clean_duplicate_excluded_count,
+        "unit_raw": ur.source_row_count,
+        "unit_clean_staging": len(ur.clean_df),
+        "unit_clean_representative": ur.representative_count,
+        "unit_clean_duplicate": ur.clean_duplicate_count,
         "unit_rejected": len(ur.rejected_df),
+        "unit_rejected_duplicate": ur.rejected_duplicate_count,
         "unit_exact_duplicates_total": ur.total_exact_duplicates,
         "unit_cng_clean": ur.cng_clean_count,
+        "unit_cng_representative": ur.cng_representative_count,
         "oil_source": or_.source_row_count,
         "oil_clean": len(or_.clean_df),
         "oil_countries": or_.country_count,

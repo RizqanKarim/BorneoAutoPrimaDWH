@@ -30,12 +30,21 @@ class UnitTransformResult:
     source_row_count: int
     clean_df: pd.DataFrame
     rejected_df: pd.DataFrame
+    representative_count: int
+    clean_duplicate_count: int
     total_exact_duplicates: int
     rejected_duplicate_count: int
-    clean_duplicate_excluded_count: int
     anomaly_counts: dict[str, int]
     warning_counts: dict[str, int]
     cng_clean_count: int
+    cng_representative_count: int
+
+    @property
+    def representative_df(self) -> pd.DataFrame:
+        """Return only the non-duplicate representative rows (is_exact_duplicate == 0)."""
+        if self.clean_df.empty:
+            return self.clean_df
+        return self.clean_df[self.clean_df["is_exact_duplicate"] == 0].copy()
 
 
 @dataclass(frozen=True)
@@ -131,7 +140,7 @@ def transform_used_cars(
     clean_rows: list[dict[str, Any]] = []
     rejected_rows: list[dict[str, Any]] = []
     rejected_dup_count = 0
-    clean_dup_excluded_count = 0
+    clean_dup_count = 0
 
     anomaly_counts = {
         "ANOMALY_MILEAGE": 0,
@@ -204,10 +213,10 @@ def transform_used_cars(
             )
             continue
 
-        # Valid non-shifted record: keep only 1 representative per exact duplicate group
+        # Valid non-rejected record: keep all 1,503 rows in staging_unit_clean
+        # (is_exact_duplicate=0 for representatives, 1 for exact duplicates)
         if row.is_exact_duplicate == 1:
-            clean_dup_excluded_count += 1
-            continue
+            clean_dup_count += 1
 
         assert mfg_year is not None and seats_val is not None and kms_val is not None
 
@@ -301,18 +310,23 @@ def transform_used_cars(
 
     clean_df = pd.DataFrame(clean_rows)
     rejected_df = pd.DataFrame(rejected_rows)
-    cng_count = int((clean_df["fuel_type"] == "CNG").sum()) if not clean_df.empty else 0
+    rep_df = clean_df[clean_df["is_exact_duplicate"] == 0] if not clean_df.empty else clean_df
+    rep_count = len(rep_df)
+    cng_clean_count = int((clean_df["fuel_type"] == "CNG").sum()) if not clean_df.empty else 0
+    cng_rep_count = int((rep_df["fuel_type"] == "CNG").sum()) if not rep_df.empty else 0
 
     return UnitTransformResult(
         source_row_count=source_count,
         clean_df=clean_df,
         rejected_df=rejected_df,
+        representative_count=rep_count,
+        clean_duplicate_count=clean_dup_count,
         total_exact_duplicates=total_exact_duplicates,
         rejected_duplicate_count=rejected_dup_count,
-        clean_duplicate_excluded_count=clean_dup_excluded_count,
         anomaly_counts=anomaly_counts,
         warning_counts=warning_counts,
-        cng_clean_count=cng_count,
+        cng_clean_count=cng_clean_count,
+        cng_representative_count=cng_rep_count,
     )
 
 
@@ -385,16 +399,22 @@ if __name__ == "__main__":
     bundle = transform_all()
     ur = bundle.unit_result
     or_ = bundle.oil_result
-    reconciled = len(ur.clean_df) + ur.clean_duplicate_excluded_count + len(ur.rejected_df)
+    reconciled_total = len(ur.clean_df) + len(ur.rejected_df)
+    reconciled_clean = ur.representative_count + ur.clean_duplicate_count
     print(f"[TRANSFORM OK] batch_id={bundle.batch_id}")
     print(
-        f"  Used Cars -> source={ur.source_row_count} | clean_rep={len(ur.clean_df)} | "
-        f"clean_dup_excluded={ur.clean_duplicate_excluded_count} | rejected={len(ur.rejected_df)} "
-        f"(rejected_dup={ur.rejected_duplicate_count}) | reconciled={reconciled}"
+        f"  Used Cars -> raw={ur.source_row_count} | clean_staging={len(ur.clean_df)} "
+        f"(rep={ur.representative_count} + dup={ur.clean_duplicate_count} = {reconciled_clean}) | "
+        f"rejected={len(ur.rejected_df)} (rejected_dup={ur.rejected_duplicate_count}) | "
+        f"raw_reconciled={reconciled_total}"
     )
-    print(f"  Exact duplicates total={ur.total_exact_duplicates} | CNG in clean={ur.cng_clean_count}")
-    print(f"  Anomalies (set NULL): {ur.anomaly_counts}")
-    print(f"  Warnings (kept):      {ur.warning_counts}")
+    print(
+        f"  Exact duplicates total={ur.total_exact_duplicates} "
+        f"(clean_dup={ur.clean_duplicate_count} + rejected_dup={ur.rejected_duplicate_count}) | "
+        f"CNG clean={ur.cng_clean_count} (rep={ur.cng_representative_count})"
+    )
+    print(f"  Anomalies on staging_unit_clean (set NULL): {ur.anomaly_counts}")
+    print(f"  Warnings on staging_unit_clean (kept):      {ur.warning_counts}")
     print(
         f"  Oil Prices -> source={or_.source_row_count} | clean={len(or_.clean_df)} | "
         f"countries={or_.country_count} | years={or_.year_min}-{or_.year_max}"
