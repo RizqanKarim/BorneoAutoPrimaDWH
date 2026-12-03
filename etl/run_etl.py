@@ -45,7 +45,12 @@ def run_pipeline(apply: bool = False) -> int:
         if not apply:
             plan = build_dry_run_plan(extracted, bundle, dwh_engine, cfg)
             hs = plan.hash_status
-            print(f"=== DRY-RUN REPORT (NO DATABASE CHANGES) | batch_id={plan.batch_id} ===")
+            effective_batch = (
+                hs.resume_batch_id
+                if (hs.action == "RESUME_DWH_FROM_STAGING" and hs.resume_batch_id)
+                else plan.batch_id
+            )
+            print(f"=== DRY-RUN REPORT (NO DATABASE CHANGES) | batch_id={effective_batch} ===")
             print(f"  Validation:       PASS (errors={len(report.errors)}, warnings={len(report.warnings)})")
             print(f"  Hash Status:      {hs.action} -> {hs.message}")
             print(f"  Unit File SHA256: {unit_ext.source_file_hash} (prev={hs.unit_last_hash})")

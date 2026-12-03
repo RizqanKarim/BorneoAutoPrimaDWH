@@ -72,6 +72,13 @@ class DryRunPlan:
     fact_biaya_cng_null_rows: int
 
 
+def canonical_mobil_bk(car_name_clean: str, fuel_type: str, seats: int) -> tuple[str, str, int]:
+    """Canonicalize Dim_Mobil business key to match MySQL utf8mb4_unicode_ci collation."""
+    norm_name = " ".join(str(car_name_clean).strip().split()).casefold()
+    norm_fuel = str(fuel_type).strip().casefold()
+    return (norm_name, norm_fuel, int(seats))
+
+
 def _none_if_na(val: Any) -> Any:
     if val is None or pd.isna(val):
         return None
@@ -391,9 +398,13 @@ def build_dry_run_plan(
     all_years = set(or_.clean_df["year"].tolist()) | set(rep_df["manufacturing_year"].tolist())
     all_years |= {int(y) for y in rep_df["registration_year"].dropna().tolist()}
 
+    unique_mobil_bks = {
+        canonical_mobil_bk(r.car_name_clean, r.fuel_type, int(r.seats))
+        for r in rep_df.itertuples(index=False)
+    }
     dim_counts = {
         "Dim_Waktu": len(all_years),
-        "Dim_Mobil": int(rep_df[["car_name_clean", "fuel_type", "seats"]].drop_duplicates().shape[0]),
+        "Dim_Mobil": len(unique_mobil_bks),
         "Dim_Negara": int(or_.clean_df["country"].nunique()),
         "Dim_Tingkat_Harga": int(or_.clean_df["price_tier"].nunique()),
         "Dim_Transmisi": int(rep_df["transmission"].nunique()),
@@ -663,9 +674,25 @@ def load_dwh_from_staging(
             [{"tahun": y, "batch_id": batch_id} for y in all_years],
         )
 
-        mobil_df = df_unit_rep[["car_name_clean", "brand", "model", "fuel_type", "seats"]].drop_duplicates(
-            subset=["car_name_clean", "fuel_type", "seats"]
-        )
+        # Deduplicate Dim_Mobil using canonical (case-insensitive) business key matching MySQL collation
+        seen_mobil_bks: set[tuple[str, str, int]] = set()
+        mobil_records: list[dict[str, Any]] = []
+        for r in df_unit_rep.itertuples(index=False):
+            bk = canonical_mobil_bk(r.car_name_clean, r.fuel_type, int(r.seats))
+            if bk in seen_mobil_bks:
+                continue
+            seen_mobil_bks.add(bk)
+            mobil_records.append(
+                {
+                    "car_name_clean": " ".join(str(r.car_name_clean).strip().split()),
+                    "brand": r.brand,
+                    "model": r.model,
+                    "fuel_type": str(r.fuel_type).strip(),
+                    "seats": int(r.seats),
+                    "batch_id": batch_id,
+                }
+            )
+
         conn.execute(
             text(
                 """
@@ -677,17 +704,7 @@ def load_dwh_from_staging(
                     batch_id = VALUES(batch_id)
                 """
             ),
-            [
-                {
-                    "car_name_clean": r.car_name_clean,
-                    "brand": r.brand,
-                    "model": r.model,
-                    "fuel_type": r.fuel_type,
-                    "seats": int(r.seats),
-                    "batch_id": batch_id,
-                }
-                for r in mobil_df.itertuples(index=False)
-            ],
+            mobil_records,
         )
 
         countries = sorted(df_oil["country"].unique().tolist())
@@ -774,7 +791,7 @@ def load_dwh_from_staging(
             for r in conn.execute(text("SELECT tahun, waktu_key FROM dwh_db.Dim_Waktu")).fetchall()
         }
         mobil_map = {
-            (r[0], r[1], int(r[2])): int(r[3])
+            canonical_mobil_bk(r[0], r[1], int(r[2])): int(r[3])
             for r in conn.execute(
                 text("SELECT car_name_clean, fuel_type, seats, mobil_key FROM dwh_db.Dim_Mobil")
             ).fetchall()
@@ -808,15 +825,30 @@ def load_dwh_from_staging(
             ).fetchall()
         }
 
-        # 3. Upsert Fact_Unit_Mobil (1,106 representative rows)
+        # 3. Upsert Fact_Unit_Mobil (1,106 representative rows) with explicit key validation
         fact_unit_records: list[dict[str, Any]] = []
         for r in df_unit_rep.itertuples(index=False):
             reg_y = _none_if_na(r.registration_year)
+            m_bk = canonical_mobil_bk(r.car_name_clean, r.fuel_type, int(r.seats))
+            if m_bk not in mobil_map:
+                raise RuntimeError(
+                    f"Missing mobil_key untuk source_row_number={r.source_row_number}, business_key={m_bk}"
+                )
+            mfg_y = int(r.manufacturing_year)
+            if mfg_y not in waktu_map:
+                raise RuntimeError(
+                    f"Missing manufacturing_waktu_key untuk source_row_number={r.source_row_number}, tahun={mfg_y}"
+                )
+            if reg_y is not None and int(reg_y) not in waktu_map:
+                raise RuntimeError(
+                    f"Missing registration_waktu_key untuk source_row_number={r.source_row_number}, tahun={reg_y}"
+                )
+
             fact_unit_records.append(
                 {
-                    "manufacturing_waktu_key": waktu_map[int(r.manufacturing_year)],
+                    "manufacturing_waktu_key": waktu_map[mfg_y],
                     "registration_waktu_key": waktu_map[int(reg_y)] if reg_y is not None else None,
-                    "mobil_key": mobil_map[(r.car_name_clean, r.fuel_type, int(r.seats))],
+                    "mobil_key": mobil_map[m_bk],
                     "transmisi_key": trans_map[r.transmission],
                     "kepemilikan_key": owner_map[r.ownership],
                     "asuransi_key": ins_map[r.insurance_validity],
