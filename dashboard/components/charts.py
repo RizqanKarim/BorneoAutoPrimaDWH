@@ -9,18 +9,23 @@ import plotly.graph_objects as go
 from dashboard.components.kpi_cards import FUEL_COLORS, PALETTE
 
 
-def _apply_layout(fig: go.Figure, title: str, height: int = 360) -> go.Figure:
+def _apply_layout(
+    fig: go.Figure,
+    title: str,
+    height: int = 380,
+    margin: dict[str, int] | None = None,
+) -> go.Figure:
     fig.update_layout(
-        title={"text": title, "font": {"size": 15, "color": PALETTE["graphite"]}},
+        title={"text": title, "font": {"size": 14, "color": PALETTE["graphite"]}, "x": 0.01},
         paper_bgcolor=PALETTE["white"],
         plot_bgcolor=PALETTE["white"],
         font={"color": PALETTE["graphite"], "size": 12},
         height=height,
-        margin={"l": 45, "r": 25, "t": 50, "b": 45},
-        legend={"orientation": "h", "yanchor": "bottom", "y": 1.02, "xanchor": "right", "x": 1},
+        margin=margin or {"l": 55, "r": 35, "t": 62, "b": 50},
+        legend={"orientation": "h", "yanchor": "top", "y": -0.18, "xanchor": "center", "x": 0.5},
     )
-    fig.update_xaxes(showgrid=False, linecolor=PALETTE["border"])
-    fig.update_yaxes(gridcolor="#EFECE6", linecolor=PALETTE["border"])
+    fig.update_xaxes(showgrid=False, linecolor=PALETTE["border"], automargin=True)
+    fig.update_yaxes(gridcolor="#EFECE6", linecolor=PALETTE["border"], automargin=True)
     return fig
 
 
@@ -40,7 +45,7 @@ def chart_fuel_donut(df_inv: pd.DataFrame) -> go.Figure:
         textinfo="percent+label",
         hovertemplate="<b>%{label}</b><br>Jumlah: %{value:,} unit<br>Porsi: %{percent}<extra></extra>",
     )
-    return _apply_layout(fig, "Komposisi Jenis Bahan Bakar (Unit)")
+    return _apply_layout(fig, "Komposisi Jenis Bahan Bakar (Unit)", height=360)
 
 
 def chart_units_by_year(df_inv: pd.DataFrame, stacked_by_fuel: bool = False) -> go.Figure:
@@ -74,36 +79,8 @@ def chart_units_by_year(df_inv: pd.DataFrame, stacked_by_fuel: bool = False) -> 
             labels={"manufacturing_year": "Tahun Produksi", "jumlah_unit": "Jumlah Unit"},
         )
         title = "Distribusi Unit Menurut Tahun Produksi"
-    fig.update_xaxes(dtick=1)
-    return _apply_layout(fig, title)
-
-
-def chart_indonesia_fuel_trend(df_harga_idn: pd.DataFrame) -> go.Figure:
-    df_sorted = df_harga_idn.sort_values("tahun_harga")
-    fig = go.Figure()
-    fig.add_trace(
-        go.Scatter(
-            x=df_sorted["tahun_harga"],
-            y=df_sorted["gasoline_usd_per_liter"],
-            mode="lines+markers",
-            name="Gasoline (Petrol)",
-            line={"color": FUEL_COLORS["Petrol"], "width": 2.5},
-            hovertemplate="Tahun %{x}<br>Gasoline: $%{y:.4f}/L<extra></extra>",
-        )
-    )
-    fig.add_trace(
-        go.Scatter(
-            x=df_sorted["tahun_harga"],
-            y=df_sorted["diesel_usd_per_liter"],
-            mode="lines+markers",
-            name="Diesel (Solar)",
-            line={"color": FUEL_COLORS["Diesel"], "width": 2.5},
-            hovertemplate="Tahun %{x}<br>Diesel: $%{y:.4f}/L<extra></extra>",
-        )
-    )
-    fig.update_xaxes(title_text="Tahun")
-    fig.update_yaxes(title_text="Harga Nominal (USD / Liter)")
-    return _apply_layout(fig, "Tren Harga Bensin & Solar Indonesia (USD/Liter)")
+    fig.update_xaxes(dtick=1, tickangle=-35)
+    return _apply_layout(fig, title, height=370)
 
 
 def chart_cost_per_km_summary(df_biaya_2024: pd.DataFrame) -> go.Figure:
@@ -123,13 +100,16 @@ def chart_cost_per_km_summary(df_biaya_2024: pd.DataFrame) -> go.Figure:
         color_discrete_map=FUEL_COLORS,
         text=grouped["avg_cost_km"].map(lambda v: f"${v:.4f}/km"),
         custom_data=["valid_units"],
-        labels={"fuel_type": "Bahan Bakar", "avg_cost_km": "Rata-rata Biaya BBM (USD/km)"},
+        labels={"fuel_type": "Jenis Bahan Bakar", "avg_cost_km": "Rata-rata Biaya BBM (USD/km)"},
     )
+    max_y = float(grouped["avg_cost_km"].max()) if not grouped.empty else 0.05
     fig.update_traces(
         textposition="outside",
-        hovertemplate="<b>%{x}</b><br>Rata-rata: $%{y:.4f}/km<br>Unit valid: %{customdata[0]}<extra></extra>",
+        cliponaxis=False,
+        hovertemplate="<b>%{x}</b><br>Rata-rata: $%{y:.4f}/km<br>Basis unit tersedia: %{customdata[0]}<extra></extra>",
     )
-    return _apply_layout(fig, "Estimasi Rata-rata Biaya BBM/km Indonesia (2024, Non-NULL)")
+    fig.update_yaxes(range=[0, max_y * 1.22])
+    return _apply_layout(fig, "Perbandingan Estimasi Biaya BBM/km Indonesia (2024)", height=370)
 
 
 def chart_top_brands(df_inv: pd.DataFrame, top_n: int = 10) -> go.Figure:
@@ -140,6 +120,7 @@ def chart_top_brands(df_inv: pd.DataFrame, top_n: int = 10) -> go.Figure:
         .sort_values("jumlah_unit", ascending=True)
         .tail(top_n)
     )
+    max_x = int(top_df["jumlah_unit"].max()) if not top_df.empty else 10
     fig = px.bar(
         top_df,
         x="jumlah_unit",
@@ -147,10 +128,20 @@ def chart_top_brands(df_inv: pd.DataFrame, top_n: int = 10) -> go.Figure:
         orientation="h",
         color_discrete_sequence=[PALETTE["graphite"]],
         text="jumlah_unit",
-        labels={"jumlah_unit": "Jumlah Unit", "brand": "Merek"},
+        labels={"jumlah_unit": "Jumlah Unit", "brand": "Merek Kendaraan"},
     )
-    fig.update_traces(textposition="outside")
-    return _apply_layout(fig, f"Top {top_n} Merek Kendaraan (Unit)")
+    fig.update_traces(
+        textposition="outside",
+        cliponaxis=False,
+        hovertemplate="<b>%{y}</b><br>Jumlah Unit: %{x:,}<extra></extra>",
+    )
+    fig.update_xaxes(range=[0, max_x * 1.18])
+    return _apply_layout(
+        fig,
+        f"Top {top_n} Merek Kendaraan (Unit)",
+        height=390,
+        margin={"l": 120, "r": 55, "t": 55, "b": 45},
+    )
 
 
 def chart_engine_vs_mileage(df_inv: pd.DataFrame) -> go.Figure:
@@ -164,12 +155,12 @@ def chart_engine_vs_mileage(df_inv: pd.DataFrame) -> go.Figure:
         hover_data=["brand", "model", "manufacturing_year"],
         labels={
             "engine_cc": "Kapasitas Mesin (cc)",
-            "mileage_kmpl": "Efisiensi Konsumsi (km/liter)",
+            "mileage_kmpl": "Efisiensi Konsumsi (km/L)",
             "fuel_type": "Bahan Bakar",
         },
         opacity=0.75,
     )
-    return _apply_layout(fig, f"Kapasitas Mesin vs Efisiensi Konsumsi (n={len(valid):,} unit valid)")
+    return _apply_layout(fig, "Hubungan Kapasitas Mesin (cc) vs Efisiensi (km/L)", height=390)
 
 
 def chart_kms_per_year_hist(df_inv: pd.DataFrame) -> go.Figure:
@@ -181,7 +172,8 @@ def chart_kms_per_year_hist(df_inv: pd.DataFrame) -> go.Figure:
         color_discrete_map=FUEL_COLORS,
         labels={"kms_per_tahun": "Estimasi Jarak Tempuh / Tahun (km)", "count": "Jumlah Unit", "fuel_type": "Bahan Bakar"},
     )
-    return _apply_layout(fig, "Distribusi Estimasi Jarak Tempuh Tahunan (km/tahun)")
+    fig.update_yaxes(title_text="Jumlah Unit")
+    return _apply_layout(fig, "Distribusi Estimasi Jarak Tempuh Tahunan (km/tahun)", height=390)
 
 
 def chart_multi_country_fuel_trend(df_harga: pd.DataFrame, show_real: bool = False) -> go.Figure:
@@ -197,8 +189,8 @@ def chart_multi_country_fuel_trend(df_harga: pd.DataFrame, show_real: bool = Fal
                 x=grp["tahun_harga"],
                 y=grp[y_gas],
                 mode="lines",
-                name=f"{country_name} - Gasoline",
-                hovertemplate=f"{country_name} Gasoline (%{{x}}): $%{{y:.4f}}/L<extra></extra>",
+                name=f"{country_name} — Gasoline",
+                hovertemplate=f"<b>{country_name}</b> (Gasoline)<br>Tahun: %{{x}}<br>Harga: $%{{y:.4f}}/L<extra></extra>",
             )
         )
         fig.add_trace(
@@ -207,25 +199,27 @@ def chart_multi_country_fuel_trend(df_harga: pd.DataFrame, show_real: bool = Fal
                 y=grp[y_dsl],
                 mode="lines",
                 line={"dash": "dot"},
-                name=f"{country_name} - Diesel",
-                hovertemplate=f"{country_name} Diesel (%{{x}}): $%{{y:.4f}}/L<extra></extra>",
+                name=f"{country_name} — Diesel",
+                hovertemplate=f"<b>{country_name}</b> (Diesel)<br>Tahun: %{{x}}<br>Harga: $%{{y:.4f}}/L<extra></extra>",
             )
         )
     fig.update_xaxes(title_text="Tahun")
     fig.update_yaxes(title_text=unit_label)
-    return _apply_layout(fig, f"Tren Harga Bensin & Solar ({unit_label})")
+    return _apply_layout(fig, f"Tren Harga Bensin & Solar ({unit_label})", height=400)
 
 
 def chart_country_comparison(df_harga_year: pd.DataFrame, year: int) -> go.Figure:
     df_s = df_harga_year.sort_values("gasoline_usd_per_liter", ascending=True)
+    max_x = float(max(df_s["gasoline_usd_per_liter"].max(), df_s["diesel_usd_per_liter"].max())) if not df_s.empty else 2.5
     fig = go.Figure()
     fig.add_trace(
         go.Bar(
             y=df_s["country"],
             x=df_s["gasoline_usd_per_liter"],
-            name="Gasoline (Petrol)",
+            name="Gasoline (Bensin)",
             orientation="h",
             marker_color=FUEL_COLORS["Petrol"],
+            hovertemplate="<b>%{y}</b><br>Gasoline: $%{x:.4f}/L<extra></extra>",
         )
     )
     fig.add_trace(
@@ -235,16 +229,22 @@ def chart_country_comparison(df_harga_year: pd.DataFrame, year: int) -> go.Figur
             name="Diesel (Solar)",
             orientation="h",
             marker_color=FUEL_COLORS["Diesel"],
+            hovertemplate="<b>%{y}</b><br>Diesel: $%{x:.4f}/L<extra></extra>",
         )
     )
     fig.update_layout(barmode="group")
-    fig.update_xaxes(title_text="Harga Nominal (USD / Liter)")
-    fig.update_yaxes(title_text="Negara")
-    return _apply_layout(fig, f"Perbandingan Harga BBM Antarnegara (Tahun {year})", height=480)
+    fig.update_xaxes(title_text="Harga Nominal (USD / Liter)", range=[0, max_x * 1.12])
+    fig.update_yaxes(title_text="", dtick=1)
+    return _apply_layout(
+        fig,
+        f"Perbandingan Harga BBM Seluruh 25 Negara (Tahun {year})",
+        height=640,
+        margin={"l": 135, "r": 35, "t": 55, "b": 55},
+    )
 
 
-def chart_oil_shock_index(df_harga_idn: pd.DataFrame) -> go.Figure:
-    df_s = df_harga_idn.sort_values("tahun_harga")
+def chart_oil_shock_index(df_harga_country: pd.DataFrame, country_name: str) -> go.Figure:
+    df_s = df_harga_country.sort_values("tahun_harga")
     fig = px.line(
         df_s,
         x="tahun_harga",
@@ -253,8 +253,9 @@ def chart_oil_shock_index(df_harga_idn: pd.DataFrame) -> go.Figure:
         color_discrete_sequence=[PALETTE["copper"]],
         labels={"tahun_harga": "Tahun", "oil_price_shock_idx": "Oil Price Shock Index"},
     )
-    fig.add_hline(y=1.0, line_dash="dash", line_color=PALETTE["slate_gray"], annotation_text="Baseline (1.0)")
-    return _apply_layout(fig, "Indeks Guncangan Harga Minyak (Oil Price Shock Index)")
+    fig.add_hline(y=1.0, line_dash="dash", line_color=PALETTE["slate_gray"], annotation_text="Normal (1.0)")
+    fig.update_traces(hovertemplate=f"<b>{country_name}</b><br>Tahun: %{{x}}<br>Indeks: %{{y:.2f}}<extra></extra>")
+    return _apply_layout(fig, f"Indeks Guncangan Harga Minyak — {country_name}", height=400)
 
 
 def chart_biaya_trend_indonesia(df_biaya: pd.DataFrame) -> go.Figure:
@@ -274,11 +275,15 @@ def chart_biaya_trend_indonesia(df_biaya: pd.DataFrame) -> go.Figure:
         color="fuel_type",
         color_discrete_map=FUEL_COLORS,
         markers=True,
+        custom_data=["avg_annual_cost"],
         labels={
             "tahun_pemakaian": "Tahun Pemakaian",
             "avg_cost_km": "Rata-rata Biaya BBM (USD / km)",
             "fuel_type": "Bahan Bakar",
         },
     )
-    fig.update_xaxes(dtick=1)
-    return _apply_layout(fig, "Tren Estimasi Biaya BBM/km Indonesia (Petrol vs Diesel)")
+    fig.update_traces(
+        hovertemplate="<b>%{fullData.name}</b><br>Tahun: %{x}<br>Biaya/km: $%{y:.4f}/km<br>Est. Tahunan: $%{customdata[0]:,.2f}<extra></extra>"
+    )
+    fig.update_xaxes(dtick=1, tickangle=-35)
+    return _apply_layout(fig, "Tren Estimasi Biaya BBM/km Indonesia (Petrol vs Diesel)", height=380)

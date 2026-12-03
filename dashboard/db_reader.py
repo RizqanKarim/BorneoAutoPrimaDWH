@@ -83,6 +83,20 @@ def load_mart_biaya_bbm_unit() -> pd.DataFrame:
         return pd.read_sql(text("SELECT * FROM mart_db.vw_mart_biaya_bbm_unit"), conn)
 
 
+def get_connection_status() -> dict[str, str]:
+    """Return live SELECT-only connection metadata without exposing credentials."""
+    engine = get_mart_engine()
+    with engine.connect() as conn:
+        active_db = str(conn.execute(text("SELECT DATABASE()")).scalar_one())
+        current_user = str(conn.execute(text("SELECT CURRENT_USER()")).scalar_one())
+        current_role = str(conn.execute(text("SELECT CURRENT_ROLE()")).scalar_one())
+    return {
+        "database": active_db,
+        "user": current_user.split("@")[0],
+        "role": current_role,
+    }
+
+
 def safe_load_all_marts() -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame] | None:
     """Load all three mart views with user-friendly error handling."""
     try:

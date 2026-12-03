@@ -1,30 +1,58 @@
-"""Sidebar filter helpers for Borneo Auto Prima BI Dashboard."""
+"""Sidebar filter helpers and reset callbacks for Borneo Auto Prima BI Dashboard."""
 
 from __future__ import annotations
 
+from typing import Any
 import pandas as pd
 import streamlit as st
 
 
+def _reset_session_keys(defaults: dict[str, Any]) -> None:
+    """Reset specified widget session_state keys safely inside an on_click callback."""
+    for key, val in defaults.items():
+        st.session_state[key] = val
+
+
+def render_reset_button(defaults: dict[str, Any], key: str) -> None:
+    """Render Forest Green reset button at the bottom of the sidebar."""
+    st.sidebar.markdown("---")
+    st.sidebar.button(
+        "↺ Atur Ulang Filter",
+        key=key,
+        on_click=_reset_session_keys,
+        args=(defaults,),
+    )
+
+
 def filter_inventaris_executive(df_inv: pd.DataFrame) -> pd.DataFrame:
-    """Sidebar filters for Page 1 (Executive Summary)."""
+    """Sidebar filters for Page 1 (Executive Summary) with working reset."""
     st.sidebar.markdown("### Filter Ringkasan")
     min_yr = int(df_inv["manufacturing_year"].min())
     max_yr = int(df_inv["manufacturing_year"].max())
+    fuels = sorted(df_inv["fuel_type"].unique().tolist())
+
+    defaults = {
+        "exec_yr_range": (min_yr, max_yr),
+        "exec_fuels": fuels,
+    }
+    for k, v in defaults.items():
+        if k not in st.session_state:
+            st.session_state[k] = v
+
     yr_range = st.sidebar.slider(
         "Rentang Tahun Produksi",
         min_value=min_yr,
         max_value=max_yr,
-        value=(min_yr, max_yr),
         key="exec_yr_range",
     )
-    fuels = sorted(df_inv["fuel_type"].unique().tolist())
     sel_fuels = st.sidebar.multiselect(
         "Jenis Bahan Bakar",
         options=fuels,
-        default=fuels,
         key="exec_fuels",
     )
+
+    render_reset_button(defaults, key="reset_exec_btn")
+
     return df_inv[
         df_inv["manufacturing_year"].between(yr_range[0], yr_range[1])
         & df_inv["fuel_type"].isin(sel_fuels)
@@ -32,34 +60,39 @@ def filter_inventaris_executive(df_inv: pd.DataFrame) -> pd.DataFrame:
 
 
 def filter_inventaris_detail(df_inv: pd.DataFrame) -> pd.DataFrame:
-    """Comprehensive sidebar filters for Page 2 (Inventory Analysis)."""
+    """Sidebar filters for Page 2 (Inventory Analysis) with working reset."""
     st.sidebar.markdown("### Filter Inventaris")
     min_yr = int(df_inv["manufacturing_year"].min())
     max_yr = int(df_inv["manufacturing_year"].max())
-    yr_range = st.sidebar.slider(
-        "Rentang Tahun Produksi",
-        min_value=min_yr,
-        max_value=max_yr,
-        value=(min_yr, max_yr),
-        key="inv_yr_range",
-    )
     brands = sorted(df_inv["brand"].unique().tolist())
-    sel_brands = st.sidebar.multiselect("Merek (Brand)", options=brands, default=[], key="inv_brands")
-
     fuels = sorted(df_inv["fuel_type"].unique().tolist())
-    sel_fuels = st.sidebar.multiselect("Jenis Bahan Bakar", options=fuels, default=fuels, key="inv_fuels")
-
     trans = sorted(df_inv["transmission"].unique().tolist())
-    sel_trans = st.sidebar.multiselect("Transmisi", options=trans, default=trans, key="inv_trans")
-
     owners = sorted(df_inv["ownership"].unique().tolist())
-    sel_owners = st.sidebar.multiselect("Kepemilikan", options=owners, default=owners, key="inv_owners")
-
     ins = sorted(df_inv["insurance_validity"].unique().tolist())
-    sel_ins = st.sidebar.multiselect("Asuransi", options=ins, default=ins, key="inv_ins")
-
     seats = sorted(df_inv["seats"].unique().tolist())
-    sel_seats = st.sidebar.multiselect("Jumlah Kursi", options=seats, default=seats, key="inv_seats")
+
+    defaults = {
+        "inv_yr_range": (min_yr, max_yr),
+        "inv_brands": [],
+        "inv_fuels": fuels,
+        "inv_trans": trans,
+        "inv_owners": owners,
+        "inv_ins": ins,
+        "inv_seats": seats,
+    }
+    for k, v in defaults.items():
+        if k not in st.session_state:
+            st.session_state[k] = v
+
+    yr_range = st.sidebar.slider("Rentang Tahun Produksi", min_value=min_yr, max_value=max_yr, key="inv_yr_range")
+    sel_brands = st.sidebar.multiselect("Merek (Brand)", options=brands, key="inv_brands")
+    sel_fuels = st.sidebar.multiselect("Jenis Bahan Bakar", options=fuels, key="inv_fuels")
+    sel_trans = st.sidebar.multiselect("Transmisi", options=trans, key="inv_trans")
+    sel_owners = st.sidebar.multiselect("Kepemilikan", options=owners, key="inv_owners")
+    sel_ins = st.sidebar.multiselect("Asuransi", options=ins, key="inv_ins")
+    sel_seats = st.sidebar.multiselect("Jumlah Kursi", options=seats, key="inv_seats")
+
+    render_reset_button(defaults, key="reset_inv_btn")
 
     mask = (
         df_inv["manufacturing_year"].between(yr_range[0], yr_range[1])

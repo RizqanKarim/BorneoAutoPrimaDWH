@@ -11,7 +11,7 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
-from dashboard.components.kpi_cards import inject_theme_css
+from dashboard.components.kpi_cards import inject_theme_css, render_sidebar_brand
 
 st.set_page_config(
     page_title="Borneo Auto Prima — BI Dashboard",
@@ -21,16 +21,7 @@ st.set_page_config(
 )
 
 inject_theme_css()
-
-st.sidebar.markdown(
-    """
-    <div style="padding: 0.4rem 0 0.8rem 0; border-bottom: 1px solid #33414E; margin-bottom: 0.8rem;">
-        <div style="font-size: 1.05rem; font-weight: 700; color: #FFFFFF;">BORNEO AUTO PRIMA</div>
-        <div style="font-size: 0.78rem; color: #C47A44; font-weight: 600;">DWH & BI Analytics (mart_db)</div>
-    </div>
-    """,
-    unsafe_allow_html=True,
-)
+render_sidebar_brand()
 
 pg = st.navigation(
     [
@@ -49,6 +40,11 @@ pg = st.navigation(
             "pages/3_analisis_bbm.py",
             title="Analisis BBM",
             icon=":material/local_gas_station:",
+        ),
+        st.Page(
+            "pages/4_kualitas_data.py",
+            title="Kualitas Data",
+            icon=":material/verified:",
         ),
     ]
 )
