@@ -13,9 +13,8 @@ from dashboard.components.kpi_cards import (
     render_insight_card,
     render_kpi_card,
     render_page_guides,
-    render_short_note,
 )
-from dashboard.db_reader import get_connection_status, safe_load_all_marts
+from dashboard.db_reader import safe_load_all_marts
 
 render_hero_banner(
     "Modul Kualitas Data",
@@ -28,16 +27,6 @@ if marts is None:
     st.stop()
 
 df_inv, df_harga, df_biaya = marts
-
-# Live read-only connection badge (no static timestamp)
-try:
-    conn_info = get_connection_status()
-    st.success(
-        f"Koneksi Data Mart Aktif (SELECT-only): database `{conn_info['database']}` | "
-        f"akun `{conn_info['user']}` | role `{conn_info['role']}`"
-    )
-except Exception:
-    st.warning("Metadata koneksi langsung tidak dapat dibaca saat ini.")
 
 total_inv = int(len(df_inv))
 total_harga = int(len(df_harga))
@@ -171,9 +160,14 @@ with v4:
     st.markdown("**Cakupan Negara & Periode Harga BBM (25 Negara)**")
     st.dataframe(cov_df, height=340, width="stretch", hide_index=True)
 
-render_short_note(
-    "Catatan: Data kendaraan merupakan dataset eksternal (bukan stok aktual Borneo Auto Prima). Atribut bermasalah dipertahankan sebagai NULL tanpa imputasi atau diubah ke 0."
-)
+with st.expander("Tentang Dataset, Asumsi, dan Batasan Analisis"):
+    st.markdown(
+        """
+- **Sumber Dataset Kendaraan:** Dataset mobil merupakan data eksternal (karakteristik pasar India) yang diposisikan sebagai studi kasus dan **bukan** catatan stok aktual Borneo Auto Prima.
+- **Asumsi Estimasi Biaya BBM:** Seluruh estimasi biaya BBM dihitung menggunakan harga acuan **Indonesia** dan annualisasi jarak tempuh odometer (`kms_per_tahun`), sehingga **bukan** catatan biaya operasional aktual perusahaan.
+- **Penanganan Nilai NULL:** Atribut yang tidak memiliki nilai valid (akibat kekosongan sumber atau penyaringan anomali seperti `engine_cc`, `mileage_kmpl`, `torque_nm`, serta `17` unit/`98` baris tahunan `CNG` yang tidak memiliki harga sumber) dipertahankan sebagai **`NULL` (`N/A`)** dan tidak diimputasi menjadi nol.
+        """
+    )
 
 st.markdown("### Insight & Rekomendasi Kualitas Data")
 render_insight_card(
@@ -211,7 +205,7 @@ render_page_guides(
             "judul": "Kelengkapan Atribut & Ketersediaan Biaya BBM",
             "tampilan": "Perbandingan jumlah data tersedia (Hijau) terhadap data NULL (Copper/Abu-abu).",
             "sumbu_warna": "Memudahkan identifikasi kolom mana yang memiliki kelengkapan 100% dan mana yang memiliki NULL.",
-            "catatan": "Seluruh metrik dihitung langsung dari 3 view Data Mart melalui akun read-only streamlit_reader.",
+            "catatan": "Seluruh metrik dihitung langsung secara read-only dari 3 view Data Mart MySQL.",
         },
     ],
 )

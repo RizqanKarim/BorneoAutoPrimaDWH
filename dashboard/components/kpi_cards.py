@@ -59,14 +59,42 @@ def inject_theme_css() -> None:
             border-radius: 8px;
             margin-bottom: 2px;
         }}
+        section[data-testid="stSidebar"] [data-testid="stSidebarNav"] a span,
+        section[data-testid="stSidebar"] [data-testid="stSidebarNav"] a svg {{
+            color: #E2DFD7 !important;
+            opacity: 1 !important;
+            visibility: visible !important;
+        }}
         section[data-testid="stSidebar"] [data-testid="stSidebarNav"] a:hover {{
             background-color: rgba(23, 107, 91, 0.35) !important;
+            color: #FFFFFF !important;
+        }}
+        section[data-testid="stSidebar"] [data-testid="stSidebarNav"] a:hover span,
+        section[data-testid="stSidebar"] [data-testid="stSidebarNav"] a:hover svg {{
             color: #FFFFFF !important;
         }}
         section[data-testid="stSidebar"] [data-testid="stSidebarNav"] a[aria-current="page"] {{
             background-color: {PALETTE["forest_green"]} !important;
             color: #FFFFFF !important;
             font-weight: 600;
+        }}
+        section[data-testid="stSidebar"] [data-testid="stSidebarNav"] a[aria-current="page"] span,
+        section[data-testid="stSidebar"] [data-testid="stSidebarNav"] a[aria-current="page"] svg {{
+            color: #FFFFFF !important;
+        }}
+        section[data-testid="stSidebar"] [data-testid="stLogo"] {{
+            height: 52px !important;
+            max-height: 56px !important;
+            width: auto !important;
+            max-width: 100% !important;
+            object-fit: contain;
+        }}
+        section[data-testid="stSidebar"] [data-testid="stSidebarHeader"] {{
+            height: auto !important;
+            min-height: 68px !important;
+            padding: 0.75rem 1rem 0.85rem 1rem !important;
+            border-bottom: 1px solid #33414E;
+            margin-bottom: 0.65rem !important;
         }}
         /* Fix selectbox / multiselect text contrast inside dark sidebar */
         section[data-testid="stSidebar"] [data-baseweb="select"] > div {{
@@ -135,6 +163,43 @@ def inject_theme_css() -> None:
             font-size: 0.92rem;
             color: #DCE5E9;
             max-width: 78%;
+        }}
+        .bap-hero-top {{
+            display: flex;
+            align-items: flex-start;
+            justify-content: space-between;
+            gap: 1rem;
+        }}
+        .bap-hero-update {{
+            text-align: right;
+            background-color: rgba(32, 42, 51, 0.55);
+            border: 1px solid rgba(255, 255, 255, 0.18);
+            border-radius: 8px;
+            padding: 0.4rem 0.75rem;
+            flex-shrink: 0;
+            position: relative;
+            z-index: 2;
+        }}
+        .bap-hero-update-lbl {{
+            font-size: 0.68rem;
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+            color: #C47A44;
+            font-weight: 700;
+        }}
+        .bap-hero-update-val {{
+            font-size: 0.82rem;
+            color: #FFFFFF;
+            font-weight: 600;
+        }}
+        .bap-source-panel {{
+            background-color: rgba(255, 255, 255, 0.06);
+            border: 1px solid #33414E;
+            border-left: 3px solid {PALETTE["forest_green"]};
+            border-radius: 8px;
+            padding: 0.65rem 0.8rem;
+            margin: 0.4rem 0 0.75rem 0;
+            font-size: 0.79rem;
         }}
         .bap-hero-svg {{
             position: absolute;
@@ -269,14 +334,63 @@ def render_sidebar_brand() -> None:
     )
 
 
+def render_sidebar_source_panel(
+    connected: bool,
+    unit_count: int = 0,
+    harga_count: int = 0,
+    biaya_count: int = 0,
+) -> None:
+    """Render compact Sumber Data Aktif panel in the sidebar without exposing credentials."""
+    if connected:
+        badge = '<span style="color:#4ADE80; font-weight:700;">● Terhubung</span>'
+        body = (
+            f'<div style="color:#DCE5E9; margin-top:4px; line-height:1.45;">'
+            f'<strong>Data Mart MySQL</strong><br>'
+            f'• {unit_count:,} unit mobil<br>'
+            f'• {harga_count:,} observasi harga BBM<br>'
+            f'• {biaya_count:,} estimasi biaya penggunaan'
+            f'</div>'
+        )
+    else:
+        badge = '<span style="color:#FBBF24; font-weight:700;">▲ Gangguan Koneksi</span>'
+        body = '<div style="color:#FDE68A; margin-top:4px;">Data Mart tidak dapat diakses saat ini.</div>'
+
+    st.sidebar.markdown(
+        f"""
+        <div class="bap-source-panel">
+            <div style="display:flex; justify-content:space-between; align-items:center;">
+                <span style="font-weight:700; color:#FFFFFF;">Sumber Data Aktif</span>
+                {badge}
+            </div>
+            {body}
+            <div style="margin-top:6px; padding-top:5px; border-top:1px solid #33414E; color:#94A3B8; font-size:0.72rem; font-weight:600;">
+                Dashboard BI v1.0
+            </div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+
 def render_hero_banner(module_label: str, title: str, description: str) -> None:
-    """Render consistent Graphite-to-Forest-Green hero banner with automotive SVG silhouette."""
+    """Render consistent Graphite-to-Forest-Green hero banner with dynamic ETL update timestamp."""
+    from dashboard.db_reader import get_last_etl_update
+
+    upd = get_last_etl_update()
     st.markdown(
         f"""
         <div class="bap-hero">
-            <div class="bap-hero-pill">{html.escape(module_label)}</div>
-            <h1>{html.escape(title)}</h1>
-            <p>{html.escape(description)}</p>
+            <div class="bap-hero-top">
+                <div>
+                    <div class="bap-hero-pill">{html.escape(module_label)}</div>
+                    <h1>{html.escape(title)}</h1>
+                    <p>{html.escape(description)}</p>
+                </div>
+                <div class="bap-hero-update">
+                    <div class="bap-hero-update-lbl">{html.escape(upd["label"])}</div>
+                    <div class="bap-hero-update-val">{html.escape(upd["timestamp"])}</div>
+                </div>
+            </div>
             <svg class="bap-hero-svg" width="210" height="90" viewBox="0 0 210 90" fill="none" xmlns="http://www.w3.org/2000/svg">
                 <path d="M18 64L38 30C42 23 50 18 59 18H126C136 18 145 23 151 31L168 48L192 54C198 56 202 61 202 67V74H18V64Z" stroke="#FFFFFF" stroke-width="3" fill="rgba(255,255,255,0.08)"/>
                 <circle cx="56" cy="74" r="13" fill="#202A33" stroke="#C47A44" stroke-width="3.5"/>

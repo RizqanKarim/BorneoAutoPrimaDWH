@@ -11,7 +11,10 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
-from dashboard.components.kpi_cards import inject_theme_css, render_sidebar_brand
+from dashboard.components.kpi_cards import inject_theme_css, render_sidebar_source_panel
+from dashboard.db_reader import safe_load_all_marts
+
+LOGO_PATH = Path(__file__).resolve().parent / "assets" / "bap_logo.svg"
 
 st.set_page_config(
     page_title="Borneo Auto Prima — BI Dashboard",
@@ -21,7 +24,9 @@ st.set_page_config(
 )
 
 inject_theme_css()
-render_sidebar_brand()
+
+if LOGO_PATH.is_file():
+    st.logo(str(LOGO_PATH), size="large")
 
 pg = st.navigation(
     [
@@ -48,5 +53,18 @@ pg = st.navigation(
         ),
     ]
 )
+
+# Panel Sumber Data Aktif: tampil di sidebar setelah navigasi dan sebelum filter halaman
+marts_preview = safe_load_all_marts()
+if marts_preview is not None:
+    df_inv_p, df_harga_p, df_biaya_p = marts_preview
+    render_sidebar_source_panel(
+        connected=True,
+        unit_count=len(df_inv_p),
+        harga_count=len(df_harga_p),
+        biaya_count=len(df_biaya_p),
+    )
+else:
+    render_sidebar_source_panel(connected=False)
 
 pg.run()

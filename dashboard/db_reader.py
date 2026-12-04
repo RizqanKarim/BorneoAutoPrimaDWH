@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 import os
+import re
+from datetime import datetime, timezone
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 import pandas as pd
 import streamlit as st
@@ -83,18 +86,59 @@ def load_mart_biaya_bbm_unit() -> pd.DataFrame:
         return pd.read_sql(text("SELECT * FROM mart_db.vw_mart_biaya_bbm_unit"), conn)
 
 
-def get_connection_status() -> dict[str, str]:
-    """Return live SELECT-only connection metadata without exposing credentials."""
+@st.cache_data(ttl=600, show_spinner=False)
+def get_last_etl_update() -> dict[str, str]:
+    """Return dynamic ETL completion timestamp in Asia/Pontianak (WIB) without exposing credentials."""
+    wib_tz = ZoneInfo("Asia/Pontianak")
     engine = get_mart_engine()
-    with engine.connect() as conn:
-        active_db = str(conn.execute(text("SELECT DATABASE()")).scalar_one())
-        current_user = str(conn.execute(text("SELECT CURRENT_USER()")).scalar_one())
-        current_role = str(conn.execute(text("SELECT CURRENT_ROLE()")).scalar_one())
-    return {
-        "database": active_db,
-        "user": current_user.split("@")[0],
-        "role": current_role,
-    }
+
+    # 1. Prefer dwh_db.etl_audit_log if accessible
+    try:
+        with engine.connect() as conn:
+            row = conn.execute(
+                text(
+                    """
+                    SELECT finished_at
+                    FROM dwh_db.etl_audit_log
+                    WHERE stage_name = 'LOAD_DWH' AND status = 'SUCCESS'
+                    ORDER BY log_id DESC
+                    LIMIT 1
+                    """
+                )
+            ).fetchone()
+            if row and row[0] is not None:
+                dt_utc = row[0]
+                if dt_utc.tzinfo is None:
+                    dt_utc = dt_utc.replace(tzinfo=timezone.utc)
+                dt_wib = dt_utc.astimezone(wib_tz)
+                return {
+                    "label": "Data diperbarui",
+                    "timestamp": dt_wib.strftime("%d/%m/%Y %H:%M WIB"),
+                }
+    except SQLAlchemyError:
+        pass
+
+    # 2. Fallback for strict bi_reader RBAC: parse UTC timestamp from mart_db batch_id
+    try:
+        with engine.connect() as conn:
+            batch_id = conn.execute(
+                text("SELECT DISTINCT batch_id FROM mart_db.vw_mart_inventaris LIMIT 1")
+            ).scalar_one_or_none()
+        if batch_id:
+            m = re.search(r"(\d{8})_(\d{6})_UTC", str(batch_id))
+            if m:
+                dt_utc = datetime.strptime(f"{m.group(1)}_{m.group(2)}", "%Y%m%d_%H%M%S").replace(
+                    tzinfo=timezone.utc
+                )
+                dt_wib = dt_utc.astimezone(wib_tz)
+                return {
+                    "label": "Batch ETL terakhir",
+                    "timestamp": dt_wib.strftime("%d/%m/%Y %H:%M WIB"),
+                }
+    except SQLAlchemyError:
+        pass
+
+    return {"label": "Batch ETL terakhir", "timestamp": "Tidak tersedia"}
 
 
 def safe_load_all_marts() -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame] | None:

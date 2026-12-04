@@ -17,7 +17,6 @@ from dashboard.components.kpi_cards import (
     render_insight_card,
     render_kpi_card,
     render_page_guides,
-    render_short_note,
 )
 from dashboard.db_reader import safe_load_all_marts
 
@@ -125,10 +124,6 @@ with s3:
         icon="gauge",
         accent="copper",
     )
-
-render_short_note(
-    "Data kendaraan berasal dari sumber eksternal (karakteristik pasar India), sedangkan estimasi biaya BBM menggunakan harga acuan Indonesia 2024 dan annualisasi odometer."
-)
 
 # 4 Visuals in proportional layout
 r1c1, r1c2 = st.columns([1.0, 1.35])

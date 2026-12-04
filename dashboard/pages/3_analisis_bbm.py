@@ -18,7 +18,6 @@ from dashboard.components.kpi_cards import (
     render_kpi_card,
     render_page_guides,
     render_section_banner,
-    render_short_note,
 )
 from dashboard.db_reader import safe_load_all_marts
 
@@ -197,8 +196,6 @@ else:
             width="stretch",
             hide_index=True,
         )
-
-render_short_note("Estimasi biaya menggunakan harga BBM Indonesia dan bukan biaya aktual operasional perusahaan.")
 
 st.markdown("### Insight & Rekomendasi Manajerial")
 if not df_primary_latest.empty and not df_biaya_yr_f.empty:
