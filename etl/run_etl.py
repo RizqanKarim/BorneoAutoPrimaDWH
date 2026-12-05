@@ -21,10 +21,10 @@ from etl.transform import transform_all
 from etl.validation import run_all_validations
 
 
-def run_pipeline(apply: bool = False) -> int:
+def run_pipeline(apply: bool = False, target: str | None = None) -> int:
     """Execute the full ETL pipeline in --dry-run (default) or --apply mode."""
     started_at = datetime.now(timezone.utc)
-    cfg = get_settings()
+    cfg = get_settings(target=target)
 
     extracted = extract_all()
     unit_ext = extracted["used_cars_csv"]
@@ -175,6 +175,12 @@ def run_pipeline(apply: bool = False) -> int:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Borneo Auto Prima DWH ETL Orchestrator")
+    parser.add_argument(
+        "--target",
+        choices=["local", "railway"],
+        default=None,
+        help="Target database ETL (default mengikuti ETL_TARGET di .env atau 'local').",
+    )
     group = parser.add_mutually_exclusive_group()
     group.add_argument(
         "--dry-run",
@@ -187,7 +193,7 @@ def main() -> int:
         help="Jalankan pemuatan data sesungguhnya ke staging_db dan dwh_db.",
     )
     args = parser.parse_args()
-    return run_pipeline(apply=bool(args.apply))
+    return run_pipeline(apply=bool(args.apply), target=args.target)
 
 
 if __name__ == "__main__":

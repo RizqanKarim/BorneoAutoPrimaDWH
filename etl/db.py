@@ -9,8 +9,11 @@ from sqlalchemy import Engine, URL, create_engine, text
 from etl.config import Settings, get_settings
 
 
-def create_etl_engine(database_name: str, settings: Settings | None = None) -> Engine:
-    """Create a SQLAlchemy PyMySQL engine for the ETL account without logging secrets."""
+def build_etl_engine_kwargs(
+    database_name: str,
+    settings: Settings | None = None,
+) -> tuple[URL, dict[str, Any]]:
+    """Build SQLAlchemy URL and PyMySQL connect_args (including TLS for Railway)."""
     cfg = settings or get_settings()
     url = URL.create(
         drivername="mysql+pymysql",
@@ -21,7 +24,23 @@ def create_etl_engine(database_name: str, settings: Settings | None = None) -> E
         database=database_name,
         query={"charset": "utf8mb4"},
     )
-    return create_engine(url, pool_pre_ping=True, future=True)
+    connect_args: dict[str, Any] = {}
+    if cfg.ssl_ca_path or cfg.ssl_verify_cert:
+        ssl_opts: dict[str, Any] = {
+            "verify_mode": bool(cfg.ssl_verify_cert),
+            "check_hostname": bool(cfg.ssl_verify_identity),
+        }
+        if cfg.ssl_ca_path:
+            ssl_opts["ca"] = cfg.ssl_ca_path
+        connect_args["ssl"] = ssl_opts
+    return url, connect_args
+
+
+def create_etl_engine(database_name: str, settings: Settings | None = None) -> Engine:
+    """Create a SQLAlchemy PyMySQL engine for the ETL account without logging secrets."""
+    cfg = settings or get_settings()
+    url, connect_args = build_etl_engine_kwargs(database_name, cfg)
+    return create_engine(url, connect_args=connect_args, pool_pre_ping=True, future=True)
 
 
 def get_staging_engine(settings: Settings | None = None) -> Engine:

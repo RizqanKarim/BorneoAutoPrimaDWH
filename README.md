@@ -21,10 +21,18 @@ Implementasi Data Warehouse serta Dashboard BI untuk Optimalisasi Inventaris dan
    ```
 3. Salin `.env.example` menjadi `.env` dan isi kredensial lokal (jangan commit `.env`).
 
-## Cara Menjalankan *(Setelah Tahap Implementasi SQL & ETL)*
-1. Jalankan script DDL pada folder `sql/` secara berurutan (`01` s.d. `05`).
-2. Jalankan pipeline ETL melalui `run_etl.bat` (atau `.\.venv\Scripts\python.exe -m etl.run_etl`).
-3. Hubungkan Power BI Desktop ke `mart_db` menggunakan akun `bi_reader`.
+## Cara Menjalankan ETL (Lokal Laragon & Cloud Railway)
+Pipeline ETL mendukung dua target tanpa mengubah kode atau menaruh password di repositori:
+- **Mode Lokal (Default — `ETL_TARGET=local`):** Menggunakan variabel `DB_HOST`, `DB_PORT`, `DB_ETL_USER`, `DB_ETL_PASSWORD` pada `.env`.
+  ```powershell
+  .\.venv\Scripts\python.exe -m etl.run_etl --dry-run
+  ```
+- **Mode Cloud Railway (`ETL_TARGET=railway` atau `--target railway`):** Menggunakan variabel `RAILWAY_DB_*` dan `RAILWAY_SSL_*` pada `.env` dengan sertifikat CA `dashboard/certs/railway-ca.pem` (`RAILWAY_SSL_VERIFY_CERT=true`, `RAILWAY_SSL_VERIFY_IDENTITY=false` karena sertifikat server Railway tidak memiliki SAN).
+  ```powershell
+  .\.venv\Scripts\python.exe -m etl.run_etl --target railway --dry-run
+  ```
+- Untuk mengeksekusi pemuatan data sesungguhnya, ganti `--dry-run` menjadi `--apply` setelah peninjauan.
+- Hubungkan dashboard Streamlit ke `mart_db` menggunakan akun `streamlit_reader` (`bi_reader`).
 
 ## Struktur Proyek
 ```text
