@@ -45,12 +45,17 @@ BorneoAutoPrimaDWH/
 │   └── rejected/
 ├── docs/
 │   ├── erd/galaxy_schema.mmd
+│   ├── operations/
+│   │   ├── etl_scheduling.md
+│   │   └── backup_disaster_recovery.md
 │   ├── business_rules.md
 │   ├── data_dictionary.md
+│   ├── data_governance.md
 │   ├── data_mapping.md
 │   └── data_profiling.md
 ├── etl/
 ├── logs/
+├── scripts/
 ├── sql/
 ├── tests/
 ├── .env.example
@@ -62,3 +67,8 @@ BorneoAutoPrimaDWH/
 ## Sumber Dataset
 1. **Used Car Dataset** (uploader: `rishabhkarn`, Kaggle): https://www.kaggle.com/datasets/rishabhkarn/used-car-dataset — File lokal: `data/raw/Used Car Dataset-selected-columns.csv` (`1.553` baris, `13` kolom). *Lisensi dataset: belum terverifikasi pada salinan lokal/offline.*
 2. **Global Fuel Prices: 100 Years (1924–2024)** (uploader: `edudev-commons-org`, Kaggle): https://www.kaggle.com/datasets/edudev-commons-org/global-fuel-prices-100-years-19242024 — File lokal: `data/raw/oil dataset.csv` (`2.525` baris, `13` kolom). *Lisensi dataset: belum terverifikasi pada salinan lokal/offline.*
+
+## Dokumentasi Tata Kelola & Operasional
+- [Data Governance](docs/data_governance.md)
+- [Panduan Scheduling ETL](docs/operations/etl_scheduling.md)
+- [Panduan Backup & Disaster Recovery](docs/operations/backup_disaster_recovery.md)
