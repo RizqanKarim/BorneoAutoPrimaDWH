@@ -21,7 +21,12 @@ from etl.backup_railway import (
     verify_gzip_integrity,
 )
 from etl.config import Settings, get_settings
-from etl.restore_verify import validate_restore_target, verify_restored_databases
+from etl.restore_verify import (
+    DEFAULT_RESTORE_LOGIN_PATH,
+    build_mysql_verify_command,
+    validate_restore_target,
+    verify_restored_databases,
+)
 from etl.scheduler_runner import is_transient_error, release_lock, run_scheduled_etl, sanitize_error_message
 
 
@@ -260,16 +265,21 @@ class TestOperations(unittest.TestCase):
             self.assertIn("RETENTION_DELETE", log_p.read_text(encoding="utf-8"))
 
     def test_restore_verify_three_databases_mocked(self) -> None:
+        executed_queries: list[str] = []
+
         def fake_query(sql: str) -> list[list[str]]:
+            executed_queries.append(sql)
+            if "SELECT VERSION()" in sql:
+                return [["8.4.13", "docker-mysql-restore", "3306", "root@172.17.0.1"]]
             if "information_schema.SCHEMATA" in sql:
-                return [["test_staging_db"], ["test_dwh_db"], ["test_mart_db"]]
+                return [["staging_db"], ["dwh_db"], ["mart_db"]]
             if "information_schema.TABLES" in sql:
                 rows = [
-                    ["test_staging_db", t, "BASE TABLE"]
+                    ["staging_db", t, "BASE TABLE"]
                     for t in ("staging_unit_raw", "staging_bbm_raw", "staging_unit_rejected", "staging_unit_clean", "staging_bbm_clean")
                 ]
                 rows += [
-                    ["test_dwh_db", t, "BASE TABLE"]
+                    ["dwh_db", t, "BASE TABLE"]
                     for t in (
                         "etl_audit_log", "dim_waktu", "dim_mobil", "dim_negara", "dim_tingkat_harga",
                         "dim_transmisi", "dim_kepemilikan", "dim_asuransi", "fact_unit_mobil",
@@ -277,42 +287,117 @@ class TestOperations(unittest.TestCase):
                     )
                 ]
                 rows += [
-                    ["test_mart_db", v, "VIEW"]
+                    ["mart_db", v, "VIEW"]
                     for v in ("vw_mart_inventaris", "vw_mart_harga_bbm", "vw_mart_biaya_bbm_unit")
                 ]
                 return rows
+            if "information_schema.VIEWS" in sql:
+                return [
+                    ["vw_mart_inventaris", "root@localhost", "DEFINER"],
+                    ["vw_mart_harga_bbm", "root@localhost", "DEFINER"],
+                    ["vw_mart_biaya_bbm_unit", "root@localhost", "DEFINER"],
+                ]
             if "SELECT COUNT(*)" in sql:
                 return [["1106"]]
             return []
 
-        res = verify_restored_databases("railway-restore-test", schema_prefix="test_", query_runner=fake_query)
-        self.assertEqual(res["table_counts"]["test_staging_db"], 5)
-        self.assertEqual(res["table_counts"]["test_dwh_db"], 11)
-        self.assertEqual(res["view_counts"]["test_mart_db"], 3)
+        res = verify_restored_databases(query_runner=fake_query)
+        self.assertEqual(res["login_path"], DEFAULT_RESTORE_LOGIN_PATH)
+        self.assertEqual(res["target"], "127.0.0.1:3307")
+        self.assertEqual(res["databases_verified"], ["staging_db", "dwh_db", "mart_db"])
+        self.assertEqual(res["server_info"]["version"], "8.4.13")
+        self.assertEqual(res["table_counts"]["staging_db"], 5)
+        self.assertEqual(res["table_counts"]["dwh_db"], 11)
+        self.assertEqual(res["view_counts"]["mart_db"], 3)
+        self.assertEqual(res["view_definers"]["vw_mart_inventaris"]["definer"], "root@localhost")
+        self.assertEqual(len(res["row_counts"]), 6)
+        # All verification queries must be read-only SELECT
+        self.assertTrue(all(q.strip().upper().startswith("SELECT ") for q in executed_queries))
 
-    def test_restore_guard_rejects_railway_production(self) -> None:
+        # Reject wrong DEFINER
+        def bad_definer_query(sql: str) -> list[list[str]]:
+            if "information_schema.VIEWS" in sql:
+                return [
+                    ["vw_mart_inventaris", "other@%", "DEFINER"],
+                    ["vw_mart_harga_bbm", "root@localhost", "DEFINER"],
+                    ["vw_mart_biaya_bbm_unit", "root@localhost", "DEFINER"],
+                ]
+            return fake_query(sql)
+
+        with self.assertRaises(RuntimeError):
+            verify_restored_databases(query_runner=bad_definer_query)
+
+        # Reject using backup login path for restore verification
         with self.assertRaises(PermissionError):
-            validate_restore_target(
-                "maglev.proxy.rlwy.net",
-                ["test_staging_db"],
-                confirm_isolated_target=True,
+            verify_restored_databases(login_path="railway-backup", query_runner=fake_query)
+
+    def test_restore_mysql_command_forces_explicit_docker_target(self) -> None:
+        cmd = build_mysql_verify_command(
+            "mysql.exe",
+            "bap-restore-test",
+            "SELECT VERSION(), @@hostname, @@port, CURRENT_USER()",
+        )
+        self.assertIn("--login-path=bap-restore-test", cmd)
+        self.assertIn("--host=127.0.0.1", cmd)
+        self.assertIn("--port=3307", cmd)
+        self.assertIn("--protocol=tcp", cmd)
+        # Explicit host/port must appear AFTER --login-path so Login Path cannot override target
+        self.assertGreater(cmd.index("--host=127.0.0.1"), cmd.index("--login-path=bap-restore-test"))
+        self.assertGreater(cmd.index("--port=3307"), cmd.index("--login-path=bap-restore-test"))
+
+        # Reject non-SELECT query
+        with self.assertRaises(ValueError):
+            build_mysql_verify_command("mysql.exe", "bap-restore-test", "DROP TABLE staging_db.x")
+
+        # Reject non-3307 or non-127.0.0.1 target
+        with self.assertRaises(PermissionError):
+            build_mysql_verify_command(
+                "mysql.exe", "bap-restore-test", "SELECT 1", target_host="127.0.0.1", target_port=3306
             )
+
+    def test_restore_guard_docker_target_and_rejections(self) -> None:
+        # Reject Railway / cloud production hosts
+        for prod_host in ("maglev.proxy.rlwy.net", "db.rlwy.net", "mysql.railway.internal"):
+            with self.assertRaises(PermissionError):
+                validate_restore_target(
+                    prod_host,
+                    ["staging_db", "dwh_db", "mart_db"],
+                    target_port=3307,
+                    confirm_isolated_target=True,
+                )
+
+        # Reject port 3306 (active Laragon)
         with self.assertRaises(PermissionError):
             validate_restore_target(
                 "127.0.0.1",
-                ["staging_db", "dwh_db"],
+                ["staging_db", "dwh_db", "mart_db"],
+                target_port=3306,
                 confirm_isolated_target=True,
             )
+
+        # Reject non-127.0.0.1 host
+        with self.assertRaises(PermissionError):
+            validate_restore_target(
+                "localhost",
+                ["staging_db", "dwh_db", "mart_db"],
+                target_port=3307,
+                confirm_isolated_target=True,
+            )
+
+        # Reject missing explicit confirmation
         with self.assertRaises(PermissionError):
             validate_restore_target(
                 "127.0.0.1",
-                ["test_staging_db"],
+                ["staging_db", "dwh_db", "mart_db"],
+                target_port=3307,
                 confirm_isolated_target=False,
             )
-        # Isolated test target allowed
+
+        # Accept 127.0.0.1:3307 with original schema names & explicit confirmation
         validate_restore_target(
             "127.0.0.1",
-            ["test_staging_db", "test_dwh_db", "test_mart_db"],
+            ["staging_db", "dwh_db", "mart_db"],
+            target_port=3307,
             confirm_isolated_target=True,
         )
 
