@@ -1,9 +1,9 @@
-<svg width="252" height="56" viewBox="0 0 252 56" fill="none" xmlns="http://www.w3.org/2000/svg">
-  <rect x="2" y="4" width="48" height="48" rx="11" fill="#176B5B" stroke="#C47A44" stroke-width="2.2"/>
-  <path d="M11 33L15.5 22H36.5L41 33" stroke="#F5F3EE" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/>
-  <path d="M9 33H43V38C43 39.2 42 40.2 40.8 40.2H11.2C10 40.2 9 39.2 9 38V33Z" fill="#202A33" stroke="#C47A44" stroke-width="1.8"/>
-  <circle cx="16.5" cy="39" r="3" fill="#C47A44"/>
-  <circle cx="35.5" cy="39" r="3" fill="#C47A44"/>
-  <text x="26" y="18" text-anchor="middle" fill="#F5F3EE" font-size="8.5" font-weight="700" font-family="Segoe UI, sans-serif">BAP</text>
-  <text x="62" y="33.5" fill="#FFFFFF" font-size="16.5" font-weight="700" letter-spacing="0.45" font-family="Segoe UI, sans-serif">BORNEO AUTO PRIMA</text>
+<svg width="278" height="60" viewBox="0 0 278 60" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <rect x="2" y="4" width="52" height="52" rx="12" fill="#176B5B" stroke="#C47A44" stroke-width="2.4"/>
+  <path d="M12 35.5L16.5 23.5H39.5L44 35.5" stroke="#F5F3EE" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M9.5 35.5H46.5V41C46.5 42.3 45.4 43.4 44.1 43.4H11.9C10.6 43.4 9.5 42.3 9.5 41V35.5Z" fill="#202A33" stroke="#C47A44" stroke-width="1.9"/>
+  <circle cx="18" cy="42" r="3.2" fill="#C47A44"/>
+  <circle cx="38" cy="42" r="3.2" fill="#C47A44"/>
+  <text x="28" y="19.5" text-anchor="middle" fill="#F5F3EE" font-size="9" font-weight="800" font-family="Segoe UI, sans-serif">BAP</text>
+  <text x="66" y="36.5" fill="#FFFFFF" font-size="18" font-weight="800" letter-spacing="0.5" font-family="Segoe UI, sans-serif">BORNEO AUTO PRIMA</text>
 </svg>

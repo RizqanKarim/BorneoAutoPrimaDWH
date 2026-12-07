@@ -27,6 +27,7 @@ def render_reset_button(defaults: dict[str, Any], key: str) -> None:
 def filter_inventaris_executive(df_inv: pd.DataFrame) -> pd.DataFrame:
     """Sidebar filters for Page 1 (Executive Summary) with working reset."""
     st.sidebar.markdown("### Filter Ringkasan")
+    st.sidebar.caption("Saring ringkasan eksekutif berdasarkan tahun produksi dan bahan bakar.")
     min_yr = int(df_inv["manufacturing_year"].min())
     max_yr = int(df_inv["manufacturing_year"].max())
     fuels = sorted(df_inv["fuel_type"].unique().tolist())
@@ -60,8 +61,9 @@ def filter_inventaris_executive(df_inv: pd.DataFrame) -> pd.DataFrame:
 
 
 def filter_inventaris_detail(df_inv: pd.DataFrame) -> pd.DataFrame:
-    """Sidebar filters for Page 2 (Inventory Analysis) with working reset."""
+    """Sidebar filters for Page 2 (Inventory Analysis) grouped cleanly with working reset."""
     st.sidebar.markdown("### Filter Inventaris")
+    st.sidebar.caption("Gunakan filter utama atau buka spesifikasi lanjutan.")
     min_yr = int(df_inv["manufacturing_year"].min())
     max_yr = int(df_inv["manufacturing_year"].max())
     brands = sorted(df_inv["brand"].unique().tolist())
@@ -84,13 +86,16 @@ def filter_inventaris_detail(df_inv: pd.DataFrame) -> pd.DataFrame:
         if k not in st.session_state:
             st.session_state[k] = v
 
+    st.sidebar.markdown("**Filter Utama**")
     yr_range = st.sidebar.slider("Rentang Tahun Produksi", min_value=min_yr, max_value=max_yr, key="inv_yr_range")
     sel_brands = st.sidebar.multiselect("Merek (Brand)", options=brands, key="inv_brands")
     sel_fuels = st.sidebar.multiselect("Jenis Bahan Bakar", options=fuels, key="inv_fuels")
-    sel_trans = st.sidebar.multiselect("Transmisi", options=trans, key="inv_trans")
-    sel_owners = st.sidebar.multiselect("Kepemilikan", options=owners, key="inv_owners")
-    sel_ins = st.sidebar.multiselect("Asuransi", options=ins, key="inv_ins")
-    sel_seats = st.sidebar.multiselect("Jumlah Kursi", options=seats, key="inv_seats")
+
+    with st.sidebar.expander("Filter Spesifikasi & Status", expanded=False):
+        sel_trans = st.multiselect("Transmisi", options=trans, key="inv_trans")
+        sel_owners = st.multiselect("Kepemilikan", options=owners, key="inv_owners")
+        sel_ins = st.multiselect("Asuransi", options=ins, key="inv_ins")
+        sel_seats = st.multiselect("Jumlah Kursi", options=seats, key="inv_seats")
 
     render_reset_button(defaults, key="reset_inv_btn")
 

@@ -13,11 +13,15 @@ from dashboard.components.charts import (
 )
 from dashboard.components.filters import render_reset_button
 from dashboard.components.kpi_cards import (
+    USD_TO_IDR_NOTE,
+    format_idr,
     render_hero_banner,
     render_insight_card,
     render_kpi_card,
     render_page_guides,
     render_section_banner,
+    render_short_note,
+    usd_to_idr,
 )
 from dashboard.db_reader import safe_load_all_marts
 
@@ -58,19 +62,21 @@ for k, v in bbm_defaults.items():
     if k not in st.session_state:
         st.session_state[k] = v
 
-st.sidebar.markdown("### A. Filter Harga BBM Historis")
-primary_country = st.sidebar.selectbox("Negara Utama", options=all_countries, key="bbm_primary_country")
-comp_options = [c for c in all_countries if c != primary_country]
-st.session_state["bbm_comp_countries"] = [c for c in st.session_state["bbm_comp_countries"] if c in comp_options]
-comp_countries = st.sidebar.multiselect("Negara Pembanding", options=comp_options, key="bbm_comp_countries")
-harga_yr_range = st.sidebar.slider("Rentang Tahun Harga", min_value=min_h_yr, max_value=max_h_yr, key="bbm_harga_yr_range")
-show_real_price = st.sidebar.checkbox("Gunakan Harga Riil (USD 2024)", key="bbm_show_real")
+st.sidebar.markdown("### Filter Analisis BBM")
+st.sidebar.caption("Filter Bagian A dan Bagian B dipisahkan agar acuan negara tetap jelas.")
 
-st.sidebar.markdown("---")
-st.sidebar.markdown("### B. Filter Estimasi Biaya (Indonesia)")
-sel_use_year = st.sidebar.selectbox("Tahun Pemakaian", options=use_years, key="bbm_use_year")
-sel_biaya_brands = st.sidebar.multiselect("Merek Kendaraan", options=biaya_brands, key="bbm_biaya_brands")
-sel_biaya_fuels = st.sidebar.multiselect("Jenis Bahan Bakar", options=biaya_fuels, key="bbm_biaya_fuels")
+with st.sidebar.expander("A. Filter Harga BBM Historis", expanded=True):
+    primary_country = st.selectbox("Negara Utama", options=all_countries, key="bbm_primary_country")
+    comp_options = [c for c in all_countries if c != primary_country]
+    st.session_state["bbm_comp_countries"] = [c for c in st.session_state["bbm_comp_countries"] if c in comp_options]
+    comp_countries = st.multiselect("Negara Pembanding", options=comp_options, key="bbm_comp_countries")
+    harga_yr_range = st.slider("Rentang Tahun Harga", min_value=min_h_yr, max_value=max_h_yr, key="bbm_harga_yr_range")
+    show_real_price = st.checkbox("Gunakan Harga Riil (USD 2024)", key="bbm_show_real")
+
+with st.sidebar.expander("B. Filter Estimasi Biaya (Indonesia)", expanded=True):
+    sel_use_year = st.selectbox("Tahun Pemakaian", options=use_years, key="bbm_use_year")
+    sel_biaya_brands = st.multiselect("Merek Kendaraan", options=biaya_brands, key="bbm_biaya_brands")
+    sel_biaya_fuels = st.multiselect("Jenis Bahan Bakar", options=biaya_fuels, key="bbm_biaya_fuels")
 
 render_reset_button(bbm_defaults, key="reset_bbm_btn")
 
@@ -148,18 +154,23 @@ if df_biaya_yr_f.empty:
 else:
     valid_cost = df_biaya_yr_f[df_biaya_yr_f["biaya_bbm_per_km_usd"].notna()]
     cng_rows_yr = int((df_biaya_yr_f["fuel_type"] == "CNG").sum())
-    avg_km = f"${valid_cost['biaya_bbm_per_km_usd'].mean():.4f} / km" if not valid_cost.empty else "N/A"
-    avg_yr = f"${valid_cost['estimasi_total_biaya_bbm_usd'].mean():,.2f} / thn" if not valid_cost.empty else "N/A"
+    avg_km_usd = float(valid_cost["biaya_bbm_per_km_usd"].mean()) if not valid_cost.empty else None
+    avg_yr_usd = float(valid_cost["estimasi_total_biaya_bbm_usd"].mean()) if not valid_cost.empty else None
+    avg_km = f"{format_idr(usd_to_idr(avg_km_usd), 0)} / km" if avg_km_usd is not None else "N/A"
+    avg_yr = f"{format_idr(usd_to_idr(avg_yr_usd), 0)} / thn" if avg_yr_usd is not None else "N/A"
+    avg_km_sub = f"Nilai asli: ${avg_km_usd:.4f}/km (efisiensi tersedia)" if avg_km_usd is not None else "Data efisiensi tidak tersedia"
+    avg_yr_sub = f"Nilai asli: ${avg_yr_usd:,.2f}/thn (annualisasi odometer)" if avg_yr_usd is not None else "Data efisiensi tidak tersedia"
 
     b1, b2, b3 = st.columns(3)
     with b1:
-        render_kpi_card("Estimasi Biaya BBM/km", avg_km, "Rata-rata unit dengan data efisiensi tersedia", icon="gauge")
+        render_kpi_card("Estimasi Biaya BBM/km", avg_km, avg_km_sub, icon="gauge")
     with b2:
-        render_kpi_card("Estimasi Biaya BBM Tahunan", avg_yr, "Menggunakan annualisasi odometer kendaraan", icon="dollar", accent="copper")
+        render_kpi_card("Estimasi Biaya BBM Tahunan", avg_yr, avg_yr_sub, icon="dollar", accent="copper")
     with b3:
         render_kpi_card("Unit CNG (Tanpa Harga Sumber)", f"{cng_rows_yr:,} Unit", "Tercatat dengan biaya NULL pada tahun ini", icon="fuel", accent="blue")
 
-    st.plotly_chart(chart_biaya_trend_indonesia(df_biaya_trend_f), width="stretch")
+    render_short_note(USD_TO_IDR_NOTE)
+    st.plotly_chart(chart_biaya_trend_indonesia(df_biaya_trend_f, show_idr=True), width="stretch")
 
     if not valid_cost.empty:
         model_tbl = (
@@ -167,21 +178,37 @@ else:
             .agg(
                 jumlah_kendaraan=("fact_unit_key", "nunique"),
                 efisiensi_rata_rata=("mileage_kmpl", "mean"),
-                biaya_per_km=("biaya_bbm_per_km_usd", "mean"),
-                biaya_tahunan=("estimasi_total_biaya_bbm_usd", "mean"),
+                biaya_per_km_usd=("biaya_bbm_per_km_usd", "mean"),
+                biaya_tahunan_usd=("estimasi_total_biaya_bbm_usd", "mean"),
             )
-            .sort_values("biaya_per_km", ascending=True)
-            .rename(
-                columns={
-                    "brand": "Merek",
-                    "model": "Model",
-                    "fuel_type": "Jenis Bahan Bakar",
-                    "jumlah_kendaraan": "Jumlah Kendaraan",
-                    "efisiensi_rata_rata": "Efisiensi Rata-rata (km/L)",
-                    "biaya_per_km": "Estimasi Biaya per km (USD)",
-                    "biaya_tahunan": "Estimasi Biaya Tahunan (USD)",
-                }
-            )
+            .sort_values("biaya_per_km_usd", ascending=True)
+        )
+        model_tbl["biaya_per_km_idr"] = model_tbl["biaya_per_km_usd"].map(usd_to_idr)
+        model_tbl["biaya_tahunan_idr"] = model_tbl["biaya_tahunan_usd"].map(usd_to_idr)
+        model_tbl = model_tbl[
+            [
+                "brand",
+                "model",
+                "fuel_type",
+                "jumlah_kendaraan",
+                "efisiensi_rata_rata",
+                "biaya_per_km_idr",
+                "biaya_tahunan_idr",
+                "biaya_per_km_usd",
+                "biaya_tahunan_usd",
+            ]
+        ].rename(
+            columns={
+                "brand": "Merek",
+                "model": "Model",
+                "fuel_type": "Jenis Bahan Bakar",
+                "jumlah_kendaraan": "Jumlah Kendaraan",
+                "efisiensi_rata_rata": "Efisiensi Rata-rata (km/L)",
+                "biaya_per_km_idr": "Est. Biaya/km (Rp)",
+                "biaya_tahunan_idr": "Est. Biaya Tahunan (Rp)",
+                "biaya_per_km_usd": "Nilai Asli/km (USD)",
+                "biaya_tahunan_usd": "Nilai Asli Tahunan (USD)",
+            }
         )
         st.markdown(f"**Perbandingan Model Berdasarkan Estimasi Biaya BBM/km (Indonesia, {sel_use_year})**")
         st.dataframe(
@@ -189,8 +216,10 @@ else:
                 {
                     "Jumlah Kendaraan": "{:,.0f}",
                     "Efisiensi Rata-rata (km/L)": "{:.2f}",
-                    "Estimasi Biaya per km (USD)": "${:.4f}",
-                    "Estimasi Biaya Tahunan (USD)": "${:,.2f}",
+                    "Est. Biaya/km (Rp)": lambda v: format_idr(v, 0),
+                    "Est. Biaya Tahunan (Rp)": lambda v: format_idr(v, 0),
+                    "Nilai Asli/km (USD)": "${:.4f}",
+                    "Nilai Asli Tahunan (USD)": "${:,.2f}",
                 }
             ),
             width="stretch",
@@ -201,8 +230,8 @@ st.markdown("### Insight & Rekomendasi Manajerial")
 if not df_primary_latest.empty and not df_biaya_yr_f.empty:
     valid_p = valid_cost[valid_cost["fuel_type"] == "Petrol"]["biaya_bbm_per_km_usd"].mean()
     valid_d = valid_cost[valid_cost["fuel_type"] == "Diesel"]["biaya_bbm_per_km_usd"].mean()
-    p_txt = f"${valid_p:.4f}/km" if pd.notna(valid_p) else "N/A"
-    d_txt = f"${valid_d:.4f}/km" if pd.notna(valid_d) else "N/A"
+    p_txt = f"{format_idr(usd_to_idr(float(valid_p)), 0)}/km (${valid_p:.4f})" if pd.notna(valid_p) else "N/A"
+    d_txt = f"{format_idr(usd_to_idr(float(valid_d)), 0)}/km (${valid_d:.4f})" if pd.notna(valid_d) else "N/A"
     render_insight_card(
         "Dinamika Harga BBM & Efisiensi Biaya per Kilometer",
         (
@@ -234,11 +263,11 @@ render_page_guides(
         },
         {
             "nama": "Estimasi Biaya BBM/km & Tahunan",
-            "satuan": "USD/km & USD/thn",
-            "definisi": "Estimasi biaya BBM berdasarkan harga Indonesia dan annualisasi odometer (mengabaikan NULL/CNG).",
-            "rumus": "harga_bbm / mileage_kmpl  |  (kms_per_tahun / mileage_kmpl) * harga_bbm",
+            "satuan": "Rp/km & Rp/thn (konversi tampilan dari USD)",
+            "definisi": "Estimasi biaya BBM berdasarkan harga Indonesia dan annualisasi odometer (mengabaikan NULL/CNG), dikonversi ke Rupiah dengan kurs referensi BI 7 Desember 2026.",
+            "rumus": "(harga_bbm / mileage_kmpl) * 18.509,08  |  ((kms_per_tahun / mileage_kmpl) * harga_bbm) * 18.509,08",
             "sumber": "mart_db.vw_mart_biaya_bbm_unit",
-            "interpretasi": "Bukan biaya operasional aktual; nilai NULL tidak pernah diubah menjadi 0.",
+            "interpretasi": "Bukan biaya operasional aktual; nilai NULL tidak pernah diubah menjadi 0 dan nilai USD asli di Data Mart tidak berubah.",
         },
     ],
     chart_guides=[
@@ -256,9 +285,9 @@ render_page_guides(
         },
         {
             "judul": "Tren Estimasi Biaya BBM/km Indonesia",
-            "tampilan": "Pergerakan rata-rata biaya per km Petrol vs Diesel di Indonesia dari tahun ke tahun.",
+            "tampilan": "Pergerakan rata-rata biaya per km Petrol vs Diesel di Indonesia dari tahun ke tahun dalam Rupiah (nilai USD asli tampil pada hover).",
             "sumbu_warna": "Hanya terpengaruh oleh filter Bagian B (Merek & Jenis Bahan Bakar), tidak terpengaruh filter negara Bagian A.",
-            "catatan": "Unit CNG tidak memiliki garis biaya karena harga sumber tidak tersedia.",
+            "catatan": "Unit CNG tidak memiliki garis biaya karena harga sumber tidak tersedia; konversi Rupiah memakai kurs referensi tetap 7 Desember 2026.",
         },
     ],
 )

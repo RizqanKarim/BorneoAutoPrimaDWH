@@ -11,6 +11,7 @@ from dashboard.components.charts import (
     chart_engine_vs_mileage,
     chart_kms_per_year_hist,
     chart_top_brands,
+    chart_top_models,
     chart_units_by_year,
 )
 from dashboard.components.filters import filter_inventaris_detail
@@ -76,7 +77,16 @@ with s3:
 # 4 Visuals Utama (2x2 Grid)
 r1c1, r1c2 = st.columns(2)
 with r1c1:
-    st.plotly_chart(chart_top_brands(df_f, top_n=10), width="stretch")
+    top_mode = st.radio(
+        "Peringkat Inventaris",
+        options=["Top 10 Merek", "Top 10 Model"],
+        horizontal=True,
+        key="inv_top_mode",
+    )
+    if top_mode == "Top 10 Model":
+        st.plotly_chart(chart_top_models(df_f, top_n=10), width="stretch")
+    else:
+        st.plotly_chart(chart_top_brands(df_f, top_n=10), width="stretch")
 with r1c2:
     st.plotly_chart(chart_units_by_year(df_f, stacked_by_fuel=True), width="stretch")
 
@@ -182,10 +192,10 @@ render_page_guides(
     ],
     chart_guides=[
         {
-            "judul": "Top 10 Merek & Tahun Produksi per Bahan Bakar",
-            "tampilan": "Peringkat 10 merek terbanyak dan tumpukan tahun pembuatan berdasarkan jenis bahan bakar.",
+            "judul": "Top 10 Merek / Model & Tahun Produksi per Bahan Bakar",
+            "tampilan": "Peringkat 10 merek atau model terbanyak (dapat dipilih langsung) dan tumpukan tahun pembuatan berdasarkan jenis bahan bakar.",
             "sumbu_warna": "Warna membedakan Petrol (#3976A8), Diesel (#25856D), dan CNG (#8A929B).",
-            "catatan": "Membantu melihat dominasi tahun produksi pada masing-masing tipe bahan bakar.",
+            "catatan": "Membantu melihat dominasi merek/model dan tahun produksi pada masing-masing tipe bahan bakar.",
         },
         {
             "judul": "Kapasitas Mesin vs Efisiensi & Histogram Jarak Tempuh",

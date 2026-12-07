@@ -195,8 +195,8 @@ def load_mart_biaya_bbm_unit() -> pd.DataFrame:
 
 @st.cache_data(ttl=600, show_spinner=False)
 def get_last_etl_update() -> dict[str, str]:
-    """Return dynamic ETL completion timestamp in Asia/Pontianak (WIB) without exposing credentials."""
-    wib_tz = ZoneInfo("Asia/Pontianak")
+    """Return dynamic ETL completion timestamp in Asia/Makassar (WITA) without exposing credentials."""
+    wita_tz = ZoneInfo("Asia/Makassar")
     engine = get_mart_engine()
 
     # 1. Prefer dwh_db.etl_audit_log if accessible
@@ -217,10 +217,10 @@ def get_last_etl_update() -> dict[str, str]:
                 dt_utc = row[0]
                 if dt_utc.tzinfo is None:
                     dt_utc = dt_utc.replace(tzinfo=timezone.utc)
-                dt_wib = dt_utc.astimezone(wib_tz)
+                dt_wita = dt_utc.astimezone(wita_tz)
                 return {
                     "label": "Data diperbarui",
-                    "timestamp": dt_wib.strftime("%d/%m/%Y %H:%M WIB"),
+                    "timestamp": dt_wita.strftime("%d/%m/%Y %H:%M WITA"),
                 }
     except SQLAlchemyError:
         pass
@@ -237,10 +237,10 @@ def get_last_etl_update() -> dict[str, str]:
                 dt_utc = datetime.strptime(f"{m.group(1)}_{m.group(2)}", "%Y%m%d_%H%M%S").replace(
                     tzinfo=timezone.utc
                 )
-                dt_wib = dt_utc.astimezone(wib_tz)
+                dt_wita = dt_utc.astimezone(wita_tz)
                 return {
                     "label": "Batch ETL terakhir",
-                    "timestamp": dt_wib.strftime("%d/%m/%Y %H:%M WIB"),
+                    "timestamp": dt_wita.strftime("%d/%m/%Y %H:%M WITA"),
                 }
     except SQLAlchemyError:
         pass

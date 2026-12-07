@@ -1,0 +1,9 @@
+<svg width="284" height="62" viewBox="0 0 284 62" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <rect x="2" y="4" width="54" height="54" rx="12" fill="#176B5B" stroke="#C47A44" stroke-width="2.4"/>
+  <path d="M12 37L17 24.5H41L46 37" stroke="#F5F3EE" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M10 37H48V42.5C48 43.9 46.9 45 45.5 45H12.5C11.1 45 10 43.9 10 42.5V37Z" fill="#202A33" stroke="#C47A44" stroke-width="2"/>
+  <circle cx="18.5" cy="43.5" r="3.3" fill="#C47A44"/>
+  <circle cx="39.5" cy="43.5" r="3.3" fill="#C47A44"/>
+  <text x="29" y="20" text-anchor="middle" fill="#F5F3EE" font-size="9.5" font-weight="800" font-family="Segoe UI, sans-serif">BAP</text>
+  <text x="68" y="38" fill="#176B5B" font-size="18.5" font-weight="800" letter-spacing="0.5" font-family="Segoe UI, sans-serif">BORNEO AUTO PRIMA</text>
+</svg>
