@@ -46,7 +46,7 @@ NON_TRANSIENT_MYSQL_ERRNOS = {
     1213,  # Deadlock (do not auto-retry)
 }
 
-BATCH_ID_RE = re.compile(r"\bbatch_id=([A-Za-z0-9_]+)")
+BATCH_ID_RE = re.compile(r"\b(?:batch_id|last_batch)=([A-Za-z0-9_]+)")
 
 
 def is_transient_error(exc: BaseException) -> bool:

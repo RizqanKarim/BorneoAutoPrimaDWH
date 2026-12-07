@@ -8,9 +8,9 @@ Dokumen ini menjelaskan penjadwalan ETL mingguan ke **Railway MySQL 8.4.13** men
 
 - **Nama Task:** `BorneoAutoPrima_ETL_Railway_Weekly`
 - **Target Database:** Railway MySQL (`--target railway` secara eksplisit; default umum `.env` tetap `ETL_TARGET=local`)
-- **Frekuensi & Waktu:** Setiap hari **Senin pukul 02:00** (zona waktu Windows: **Asia/Pontianak / WIB**)
-- **Mode Default Aman:** `ETL_SCHEDULE_MODE=dry-run` (mode `apply` hanya aktif bila diubah secara eksplisit oleh pengguna)
-- **Ketergantungan:** Komputer Windows harus dalam keadaan **menyala**, **tidak sleep**, dan **terhubung ke internet**.
+- **Frekuensi & Waktu:** Setiap hari **Senin pukul 02:00** (zona waktu Windows: **Asia/Makassar / WITA (UTC+08:00)**).
+- **Mode Scheduler:** Fallback kode adalah `dry-run` jika `ETL_SCHEDULE_MODE` tidak diatur. Konfigurasi lingkungan proyek saat ini menggunakan `ETL_SCHEDULE_MODE=apply` sejak 7 Desember 2026.
+- **Ketergantungan:** Komputer Windows harus menyala, terhubung ke internet, dan dapat menjalankan Windows Task Scheduler. `WakeToRun=False`, sehingga komputer tidak otomatis dibangunkan dari kondisi sleep.
 
 ---
 
@@ -41,3 +41,13 @@ Dokumen ini menjelaskan penjadwalan ETL mingguan ke **Railway MySQL 8.4.13** men
    ```powershell
    .\scripts\unregister_etl_task.ps1 -Action Disable
    ```
+
+## 4. Status Verifikasi Operasional (7 Desember 2026)
+
+- **Mode aktif:** `.env` menggunakan `ETL_SCHEDULE_MODE=apply`. Pemeriksaan environment variable Process, User, dan Machine tidak menemukan nilai yang menimpa konfigurasi tersebut.
+- **Target:** Task menggunakan target Railway secara eksplisit.
+- **Pengujian manual APPLY:** Berhasil. Sistem mengenali hash kedua sumber identik dengan batch yang sudah selesai dan melewati pemuatan ulang.
+- **Pengujian Windows Task Scheduler:** `Start-ScheduledTask` berhasil dijalankan. `LastTaskResult=0` dan log mencatat `mode=apply`, `status=SUCCESS`, serta `exit_code=0`.
+- **Batasan pengujian:** Pengujian APPLY tersebut menghasilkan `SKIP` karena batch sudah selesai. Pemuatan aktual untuk batch baru belum diuji dalam rangkaian verifikasi ini.
+- **Jadwal berikutnya:** Senin, 14 Desember 2026 pukul 02.00 WITA.
+- **Perbaikan logging:** Parser `BATCH_ID_RE` kini mengenali format `batch_id=` dan `last_batch=`, sehingga metadata batch pada hasil `SKIP` dapat dicatat pada field `batch_id`. Tes regresi skenario `SKIP` lulus; seluruh `13` pengujian unit juga lulus pada 7 Desember 2026.

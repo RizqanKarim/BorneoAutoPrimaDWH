@@ -1,7 +1,7 @@
-# =============================================================================
+﻿# =============================================================================
 # register_etl_task.ps1
 # Mendaftarkan Windows Task Scheduler untuk ETL Mingguan Borneo Auto Prima
-# Jadwal: Setiap hari Senin pukul 02:00 (zona waktu Windows: Asia/Pontianak)
+# Jadwal: Setiap hari Senin pukul 02:00 (zona waktu Windows: Banjarmasin / WITA)
 # CATATAN: Jalankan manual oleh administrator/pengguna setelah peninjauan.
 # =============================================================================
 
@@ -37,7 +37,7 @@ Register-ScheduledTask `
     -Action $Action `
     -Trigger $Trigger `
     -Settings $Settings `
-    -Description "ETL Mingguan Borneo Auto Prima DWH ke Railway MySQL (Senin 02:00 WIB)" `
+    -Description "ETL Mingguan Borneo Auto Prima DWH ke Railway MySQL (Senin 02:00 WITA)" `
     -Force
 
 Write-Output "Task '$TaskName' berhasil didaftarkan (Senin pukul $AtTime)."
