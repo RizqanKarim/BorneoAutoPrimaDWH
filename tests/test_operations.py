@@ -107,6 +107,34 @@ class TestOperations(unittest.TestCase):
             self.assertNotIn("mock_password_123", log_text)
             self.assertIn('"status": "SUCCESS"', log_text)
 
+    def test_scheduler_captures_last_batch_on_skip(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            log_p = tmp_path / "schedule.log"
+            calls: list[tuple[bool, str | None]] = []
+
+            def skipped_pipeline(*, apply: bool = False, target: str | None = None) -> int:
+                calls.append((apply, target))
+                print("[SKIP] Identical completed batch (last_batch=BATCH_20261207_100018_UTC)")
+                return 0
+
+            rc = run_scheduled_etl(
+                target="railway",
+                mode="apply",
+                pipeline_fn=skipped_pipeline,
+                sleep_fn=lambda _: None,
+                lock_path=tmp_path / "etl.lock",
+                log_path=log_p,
+                settings=_dummy_settings(),
+            )
+
+            self.assertEqual(rc, 0)
+            self.assertEqual(calls, [(True, "railway")])
+            log_text = log_p.read_text(encoding="utf-8")
+            self.assertIn('"batch_id": "BATCH_20261207_100018_UTC"', log_text)
+            self.assertIn('"status": "SUCCESS"', log_text)
+
+
     def test_retry_only_for_transient_errors(self) -> None:
         transient = SAOperationalError(
             "SELECT 1", {}, pymysql.err.OperationalError(2006, "MySQL server has gone away")
