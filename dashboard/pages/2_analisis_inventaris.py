@@ -74,19 +74,21 @@ with s2:
 with s3:
     render_kpi_card("Asuransi Comprehensive/Zero Dep", f"{active_ins_pct:.1f}%", "Unit dengan perlindungan asuransi utama", icon="shield")
 
+# Pilihan Peringkat Inventaris di baris tersendiri agar kedua grafik di bawah sejajar
+top_mode = st.radio(
+    "Peringkat Inventaris",
+    options=["Top 10 Merek", "Top 10 Model"],
+    horizontal=True,
+    key="inv_top_mode",
+)
+
 # 4 Visuals Utama (2x2 Grid)
 r1c1, r1c2 = st.columns(2)
 with r1c1:
-    top_mode = st.radio(
-        "Peringkat Inventaris",
-        options=["Top 10 Merek", "Top 10 Model"],
-        horizontal=True,
-        key="inv_top_mode",
-    )
     if top_mode == "Top 10 Model":
-        st.plotly_chart(chart_top_models(df_f, top_n=10), width="stretch")
+        st.plotly_chart(chart_top_models(df_f, top_n=10, height=395), width="stretch")
     else:
-        st.plotly_chart(chart_top_brands(df_f, top_n=10), width="stretch")
+        st.plotly_chart(chart_top_brands(df_f, top_n=10, height=395), width="stretch")
 with r1c2:
     st.plotly_chart(chart_units_by_year(df_f, stacked_by_fuel=True), width="stretch")
 
@@ -142,6 +144,8 @@ with st.expander("Detail Distribusi Transmisi, Kepemilikan, Asuransi, & Tabel Ri
             }
         )
     )
+    st.markdown("**Ringkasan Statistik per Merek Kendaraan**")
+    st.caption("↕↔ Gulir tabel secara vertikal atau horizontal untuk melihat seluruh merek dan kolom.")
     st.dataframe(
         brand_summary.style.format(
             {
@@ -153,6 +157,7 @@ with st.expander("Detail Distribusi Transmisi, Kepemilikan, Asuransi, & Tabel Ri
             },
             na_rep="N/A",
         ),
+        height=360,
         width="stretch",
         hide_index=True,
     )

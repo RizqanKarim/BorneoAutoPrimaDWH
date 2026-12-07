@@ -5,16 +5,6 @@ from __future__ import annotations
 import html
 import streamlit as st
 
-# Konfigurasi terpusat kurs referensi tampilan USD -> IDR (tidak mengubah data sumber USD)
-USD_TO_IDR_RATE: float = 18509.08
-USD_TO_IDR_SOURCE: str = "Kurs Transaksi Bank Indonesia"
-USD_TO_IDR_DATE: str = "7 Desember 2026"
-USD_TO_IDR_NOTE: str = (
-    f"Konversi tampilan menggunakan kurs referensi tetap Rp{USD_TO_IDR_RATE:,.2f}/USD "
-    f"({USD_TO_IDR_SOURCE}, {USD_TO_IDR_DATE}), bukan kurs historis pada tahun data."
-).replace(",", "_").replace(".", ",").replace("_", ".")
-
-
 def usd_to_idr(usd_value: float) -> float:
     """Convert a USD display value to IDR using the centralized reference rate."""
     return float(usd_value) * USD_TO_IDR_RATE
@@ -26,6 +16,18 @@ def format_idr(idr_value: float, decimals: int = 0) -> str:
     # Swap US (, / .) separators to Indonesian (. / ,)
     formatted = formatted.replace(",", "_").replace(".", ",").replace("_", ".")
     return f"Rp{formatted}"
+
+
+# Konfigurasi terpusat kurs referensi tampilan USD -> IDR (tidak mengubah data sumber USD)
+USD_TO_IDR_RATE: float = 18509.08
+USD_TO_IDR_SOURCE: str = "Kurs Transaksi Bank Indonesia"
+USD_TO_IDR_DATE: str = "7 Desember 2026"
+USD_TO_IDR_RATE_TEXT: str = format_idr(USD_TO_IDR_RATE, 2)
+USD_TO_IDR_NOTE: str = (
+    f"Nilai biaya dalam Rupiah merupakan konversi tampilan menggunakan kurs referensi Bank Indonesia "
+    f"sebesar {USD_TO_IDR_RATE_TEXT} per USD pada {USD_TO_IDR_DATE}. "
+    f"Kurs ini bukan kurs historis sesuai tahun data. Nilai asli pada Data Mart tetap disimpan dalam USD."
+)
 
 PALETTE = {
     "graphite": "#202A33",
@@ -97,12 +99,110 @@ def inject_theme_css() -> None:
         section[data-testid="stSidebar"] .stCheckbox {{
             margin-bottom: 0.4rem;
         }}
-        section[data-testid="stSidebar"] button[data-testid="stSidebarCollapseButton"],
-        [data-testid="collapsedControl"] button,
-        [data-testid="stExpandSidebarButton"] {{
+        /* Collapse & Expand Sidebar Toggle Buttons */
+        [data-testid="stSidebarCollapseButton"] {{
+            opacity: 1 !important;
+            visibility: visible !important;
+            flex-shrink: 0;
+        }}
+        [data-testid="stSidebarCollapseButton"] button,
+        button[data-testid="stExpandSidebarButton"],
+        [data-testid="collapsedControl"] button {{
+            background-color: {PALETTE["forest_green"]} !important;
             color: #FFFFFF !important;
-            background-color: rgba(23, 107, 91, 0.85) !important;
+            border: 1.5px solid {PALETTE["copper"]} !important;
             border-radius: 8px !important;
+            width: 38px !important;
+            height: 38px !important;
+            min-width: 38px !important;
+            min-height: 38px !important;
+            padding: 0 !important;
+            display: inline-flex !important;
+            align-items: center !important;
+            justify-content: center !important;
+            opacity: 1 !important;
+            box-shadow: 0 2px 6px rgba(0, 0, 0, 0.22) !important;
+            transition: background-color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease !important;
+        }}
+        [data-testid="stSidebarCollapseButton"] button span,
+        [data-testid="stSidebarCollapseButton"] button svg,
+        button[data-testid="stExpandSidebarButton"] span,
+        button[data-testid="stExpandSidebarButton"] svg,
+        [data-testid="collapsedControl"] button span,
+        [data-testid="collapsedControl"] button svg {{
+            color: #FFFFFF !important;
+            fill: #FFFFFF !important;
+            stroke: #FFFFFF !important;
+            opacity: 1 !important;
+        }}
+        [data-testid="stSidebarCollapseButton"] button:hover,
+        button[data-testid="stExpandSidebarButton"]:hover,
+        [data-testid="collapsedControl"] button:hover {{
+            background-color: #125649 !important;
+            border-color: #F6C39A !important;
+            color: #FFFFFF !important;
+        }}
+        [data-testid="stSidebarCollapseButton"] button:focus-visible,
+        button[data-testid="stExpandSidebarButton"]:focus-visible,
+        [data-testid="collapsedControl"] button:focus-visible {{
+            outline: 2px solid #F6C39A !important;
+            outline-offset: 2px !important;
+        }}
+        [data-testid="stSidebarCollapseButton"] button:active,
+        button[data-testid="stExpandSidebarButton"]:active,
+        [data-testid="collapsedControl"] button:active {{
+            background-color: #0F473C !important;
+            color: #FFFFFF !important;
+        }}
+        /* Scrollbar visibility: Dark Sidebar */
+        section[data-testid="stSidebar"] [data-testid="stSidebarContent"],
+        section[data-testid="stSidebar"] > div:first-child {{
+            scrollbar-width: auto;
+            scrollbar-color: #7D8B97 #202A33;
+        }}
+        section[data-testid="stSidebar"] [data-testid="stSidebarContent"]::-webkit-scrollbar,
+        section[data-testid="stSidebar"] > div:first-child::-webkit-scrollbar {{
+            width: 10px;
+        }}
+        section[data-testid="stSidebar"] [data-testid="stSidebarContent"]::-webkit-scrollbar-track,
+        section[data-testid="stSidebar"] > div:first-child::-webkit-scrollbar-track {{
+            background: #202A33;
+        }}
+        section[data-testid="stSidebar"] [data-testid="stSidebarContent"]::-webkit-scrollbar-thumb,
+        section[data-testid="stSidebar"] > div:first-child::-webkit-scrollbar-thumb {{
+            background-color: #64727D;
+            border-radius: 6px;
+            border: 2px solid #202A33;
+        }}
+        section[data-testid="stSidebar"] [data-testid="stSidebarContent"]::-webkit-scrollbar-thumb:hover,
+        section[data-testid="stSidebar"] > div:first-child::-webkit-scrollbar-thumb:hover {{
+            background-color: #94A3B8;
+        }}
+        /* Scrollbar visibility: Main Page & DataFrames */
+        section.main,
+        [data-testid="stDataFrame"] * {{
+            scrollbar-width: auto;
+            scrollbar-color: #64727D #EFECE6;
+        }}
+        section.main::-webkit-scrollbar,
+        [data-testid="stDataFrame"] *::-webkit-scrollbar {{
+            width: 10px;
+            height: 10px;
+        }}
+        section.main::-webkit-scrollbar-track,
+        [data-testid="stDataFrame"] *::-webkit-scrollbar-track {{
+            background: #EFECE6;
+            border-radius: 6px;
+        }}
+        section.main::-webkit-scrollbar-thumb,
+        [data-testid="stDataFrame"] *::-webkit-scrollbar-thumb {{
+            background-color: #64727D;
+            border-radius: 6px;
+            border: 2px solid #EFECE6;
+        }}
+        section.main::-webkit-scrollbar-thumb:hover,
+        [data-testid="stDataFrame"] *::-webkit-scrollbar-thumb:hover {{
+            background-color: {PALETTE["forest_green"]};
         }}
         section[data-testid="stSidebar"] [data-testid="stSidebarNav"] a {{
             color: #E2DFD7 !important;
@@ -136,7 +236,7 @@ def inject_theme_css() -> None:
             height: 60px !important;
             max-height: 64px !important;
             width: auto !important;
-            max-width: 100% !important;
+            max-width: calc(100% - 48px) !important;
             object-fit: contain;
         }}
         header[data-testid="stHeader"] [data-testid="stLogo"] {{
@@ -149,7 +249,9 @@ def inject_theme_css() -> None:
         section[data-testid="stSidebar"] [data-testid="stSidebarHeader"] {{
             height: auto !important;
             min-height: 76px !important;
-            padding: 0.85rem 1rem 0.9rem 1rem !important;
+            padding: 0.85rem 0.85rem 0.9rem 1rem !important;
+            gap: 0.5rem !important;
+            align-items: center !important;
             border-bottom: 1px solid #33414E;
             margin-bottom: 0.65rem !important;
         }}
@@ -389,11 +491,15 @@ def inject_theme_css() -> None:
         .bap-short-note {{
             font-size: 0.82rem;
             color: {PALETTE["slate_gray"]};
-            padding: 0.45rem 0.75rem;
+            padding: 0.55rem 0.85rem;
             background-color: {PALETTE["white"]};
             border-left: 3px solid {PALETTE["copper"]};
             border-radius: 6px;
-            margin: 0.5rem 0 0.8rem 0;
+            margin: 0.5rem 0 0.85rem 0;
+            line-height: 1.5;
+            white-space: normal;
+            word-wrap: break-word;
+            overflow: visible;
         }}
         </style>
         """,
@@ -460,6 +566,7 @@ def render_sidebar_source_panel(
         """,
         unsafe_allow_html=True,
     )
+    st.sidebar.caption("↕ Gulir sidebar ke bawah untuk melihat seluruh filter & tombol reset.")
 
 
 def render_hero_banner(module_label: str, title: str, description: str) -> None:

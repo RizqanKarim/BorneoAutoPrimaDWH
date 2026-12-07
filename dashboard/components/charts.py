@@ -100,7 +100,11 @@ def chart_units_by_year(df_inv: pd.DataFrame, stacked_by_fuel: bool = False) -> 
     return _apply_layout(fig, title, height=height, margin=margin, legend=legend)
 
 
-def chart_cost_per_km_summary(df_biaya_2024: pd.DataFrame, show_idr: bool = True) -> go.Figure:
+def chart_cost_per_km_summary(
+    df_biaya_2024: pd.DataFrame,
+    show_idr: bool = True,
+    height: int = 395,
+) -> go.Figure:
     valid = df_biaya_2024[df_biaya_2024["biaya_bbm_per_km_usd"].notna()]
     grouped = (
         valid.groupby("fuel_type", as_index=False)
@@ -149,7 +153,7 @@ def chart_cost_per_km_summary(df_biaya_2024: pd.DataFrame, show_idr: bool = True
     return _apply_layout(
         fig,
         "Perbandingan Estimasi Biaya BBM/km Indonesia (2024)",
-        height=370,
+        height=height,
         margin={"l": 60, "r": 30, "t": 60, "b": 60},
     )
 
@@ -159,11 +163,12 @@ def _build_top_horizontal_bar(
     y_col: str,
     y_label: str,
     title: str,
+    height: int | None = None,
 ) -> go.Figure:
     """Render proportional horizontal bar chart for 1..10 categories."""
     n_cats = max(len(top_df), 1)
     max_x = int(top_df["jumlah_unit"].max()) if not top_df.empty else 10
-    dyn_height = max(210, min(400, 125 + n_cats * 28))
+    target_height = height if height is not None else max(210, min(400, 125 + n_cats * 28))
     bar_width = min(0.68, 0.24 + 0.045 * n_cats)
 
     fig = px.bar(
@@ -187,12 +192,12 @@ def _build_top_horizontal_bar(
     return _apply_layout(
         fig,
         title,
-        height=dyn_height,
-        margin={"l": 135, "r": 55, "t": 55, "b": 45},
+        height=target_height,
+        margin={"l": 135, "r": 55, "t": 60, "b": 60},
     )
 
 
-def chart_top_brands(df_inv: pd.DataFrame, top_n: int = 10) -> go.Figure:
+def chart_top_brands(df_inv: pd.DataFrame, top_n: int = 10, height: int | None = None) -> go.Figure:
     top_df = (
         df_inv.groupby("brand", as_index=False)["fact_unit_key"]
         .nunique()
@@ -205,10 +210,11 @@ def chart_top_brands(df_inv: pd.DataFrame, top_n: int = 10) -> go.Figure:
         y_col="brand",
         y_label="Merek Kendaraan",
         title=f"Top {top_n} Merek Kendaraan (Unit)",
+        height=height,
     )
 
 
-def chart_top_models(df_inv: pd.DataFrame, top_n: int = 10) -> go.Figure:
+def chart_top_models(df_inv: pd.DataFrame, top_n: int = 10, height: int | None = None) -> go.Figure:
     work = df_inv.copy()
     work["brand_model"] = work["brand"].astype(str) + " " + work["model"].astype(str)
     top_df = (
@@ -223,6 +229,7 @@ def chart_top_models(df_inv: pd.DataFrame, top_n: int = 10) -> go.Figure:
         y_col="brand_model",
         y_label="Model Kendaraan",
         title=f"Top {top_n} Model Kendaraan (Unit)",
+        height=height,
     )
 
 
