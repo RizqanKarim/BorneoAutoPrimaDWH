@@ -211,6 +211,7 @@ else:
             }
         )
         st.markdown(f"**Perbandingan Model Berdasarkan Estimasi Biaya BBM/km (Indonesia, {sel_use_year})**")
+        st.caption("↕↔ Gulir tabel secara vertikal atau horizontal untuk melihat seluruh model dan kolom (termasuk nilai asli USD).")
         st.dataframe(
             model_tbl.head(25).style.format(
                 {
@@ -222,6 +223,7 @@ else:
                     "Nilai Asli Tahunan (USD)": "${:,.2f}",
                 }
             ),
+            height=380,
             width="stretch",
             hide_index=True,
         )

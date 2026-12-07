@@ -142,12 +142,12 @@ with r1c2:
 
 r2c1, r2c2 = st.columns([1.25, 1.0])
 with r2c1:
-    st.plotly_chart(chart_top_brands(df_f, top_n=10), width="stretch")
+    st.plotly_chart(chart_top_brands(df_f, top_n=10, height=395), width="stretch")
 with r2c2:
     if valid_biaya_24.empty:
         st.info("Tidak ada data efisiensi tersedia untuk menghitung estimasi biaya BBM/km pada filter ini.")
     else:
-        st.plotly_chart(chart_cost_per_km_summary(df_biaya_2024, show_idr=True), width="stretch")
+        st.plotly_chart(chart_cost_per_km_summary(df_biaya_2024, show_idr=True, height=395), width="stretch")
 
 # 3 Data-driven Insights
 st.markdown("### Insight & Rekomendasi Manajerial")
