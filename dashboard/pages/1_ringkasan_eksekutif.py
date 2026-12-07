@@ -13,10 +13,14 @@ from dashboard.components.charts import (
 )
 from dashboard.components.filters import filter_inventaris_executive
 from dashboard.components.kpi_cards import (
+    USD_TO_IDR_NOTE,
+    format_idr,
     render_hero_banner,
-    render_insight_card,
+    render_insight_grid,
     render_kpi_card,
     render_page_guides,
+    render_short_note,
+    usd_to_idr,
 )
 from dashboard.db_reader import safe_load_all_marts
 
@@ -115,15 +119,19 @@ with s2:
         accent="copper",
     )
 with s3:
-    p_str = f"${petrol_km:.4f}" if pd.notna(petrol_km) else "N/A"
-    d_str = f"${diesel_km:.4f}" if pd.notna(diesel_km) else "N/A"
+    p_idr_str = format_idr(usd_to_idr(float(petrol_km)), 0) if pd.notna(petrol_km) else "N/A"
+    d_idr_str = format_idr(usd_to_idr(float(diesel_km)), 0) if pd.notna(diesel_km) else "N/A"
+    p_usd_str = f"${petrol_km:.4f}" if pd.notna(petrol_km) else "N/A"
+    d_usd_str = f"${diesel_km:.4f}" if pd.notna(diesel_km) else "N/A"
     render_kpi_card(
         "Est. Biaya BBM/km (2024)",
-        f"{p_str} | {d_str}",
-        "Petrol | Diesel (berdasarkan efisiensi tersedia)",
+        f"{p_idr_str} | {d_idr_str}",
+        f"Petrol | Diesel ({p_usd_str} | {d_usd_str} USD)",
         icon="gauge",
         accent="copper",
     )
+
+render_short_note(USD_TO_IDR_NOTE)
 
 # 4 Visuals in proportional layout
 r1c1, r1c2 = st.columns([1.0, 1.35])
@@ -139,7 +147,7 @@ with r2c2:
     if valid_biaya_24.empty:
         st.info("Tidak ada data efisiensi tersedia untuk menghitung estimasi biaya BBM/km pada filter ini.")
     else:
-        st.plotly_chart(chart_cost_per_km_summary(df_biaya_2024), width="stretch")
+        st.plotly_chart(chart_cost_per_km_summary(df_biaya_2024, show_idr=True), width="stretch")
 
 # 3 Data-driven Insights
 st.markdown("### Insight & Rekomendasi Manajerial")
@@ -148,45 +156,45 @@ top3_sum = int(top3.sum())
 top3_pct = top3_sum / total_units * 100
 top3_desc = ", ".join(f"{b} ({int(c):,})" for b, c in top3.items())
 
-p_km_txt = f"${petrol_km:.4f}/km" if pd.notna(petrol_km) else "N/A"
-d_km_txt = f"${diesel_km:.4f}/km" if pd.notna(diesel_km) else "N/A"
-p_yr_txt = f"${petrol_yr:,.2f}/thn" if pd.notna(petrol_yr) else "N/A"
-d_yr_txt = f"${diesel_yr:,.2f}/thn" if pd.notna(diesel_yr) else "N/A"
+p_km_txt = f"{format_idr(usd_to_idr(float(petrol_km)), 0)}/km (${petrol_km:.4f})" if pd.notna(petrol_km) else "N/A"
+d_km_txt = f"{format_idr(usd_to_idr(float(diesel_km)), 0)}/km (${diesel_km:.4f})" if pd.notna(diesel_km) else "N/A"
+p_yr_txt = f"{format_idr(usd_to_idr(float(petrol_yr)), 0)}/thn" if pd.notna(petrol_yr) else "N/A"
+d_yr_txt = f"{format_idr(usd_to_idr(float(diesel_yr)), 0)}/thn" if pd.notna(diesel_yr) else "N/A"
 
-i1, i2, i3 = st.columns(3)
-with i1:
-    render_insight_card(
-        "1. Komposisi Bahan Bakar",
+render_insight_grid(
+    [
         (
-            f"<b>Apa yang terjadi:</b> Stok didominasi kendaraan Petrol ({pct_petrol:.1f}%) dibanding Diesel ({pct_diesel:.1f}%) dan CNG ({pct_cng:.1f}%).<br>"
-            f"<b>Bukti data:</b> Petrol {cnt_petrol:,} unit, Diesel {cnt_diesel:,} unit, CNG {cnt_cng:,} unit.<br>"
-            f"<b>Mengapa terjadi:</b> Populasi kendaraan penumpang pada dataset sumber didominasi varian mesin bensin.<br>"
-            f"<b>Dampak:</b> Paparan inventaris sangat sensitif terhadap fluktuasi harga bensin dan variasi unit CNG sangat terbatas.<br>"
-            f"<b>Rekomendasi:</b> Jaga keseimbangan pengadaan antara unit Petrol yang cepat berputar dan Diesel untuk segmen jarak tempuh tinggi."
+            "1. Komposisi Bahan Bakar",
+            (
+                f"<b>Apa yang terjadi:</b> Stok didominasi unit Petrol ({pct_petrol:.1f}%) dibanding Diesel ({pct_diesel:.1f}%) dan CNG ({pct_cng:.1f}%).<br>"
+                f"<b>Bukti data:</b> Petrol {cnt_petrol:,} unit, Diesel {cnt_diesel:,} unit, dan CNG {cnt_cng:,} unit.<br>"
+                f"<b>Mengapa terjadi:</b> Populasi kendaraan penumpang pada dataset sumber didominasi varian mesin bensin.<br>"
+                f"<b>Dampak:</b> Inventaris sangat sensitif terhadap fluktuasi harga bensin, sementara pilihan CNG sangat terbatas.<br>"
+                f"<b>Rekomendasi:</b> Jaga keseimbangan pengadaan antara unit Petrol cepat berputar dan unit Diesel jarak tempuh tinggi."
+            ),
         ),
-    )
-with i2:
-    render_insight_card(
-        "2. Konsentrasi Tiga Merek Teratas",
         (
-            f"<b>Apa yang terjadi:</b> Tiga merek teratas menguasai {top3_pct:.1f}% dari seluruh unit terfilter.<br>"
-            f"<b>Bukti data:</b> {top3_desc} menyumbang {top3_sum:,} dari {total_units:,} unit.<br>"
-            f"<b>Mengapa terjadi:</b> Ketersediaan model populer mendominasi pencatatan pasar sekunder pada dataset sumber.<br>"
-            f"<b>Dampak:</b> Risiko konsentrasi stok tinggi apabila permintaan pada salah satu merek utama melambat.<br>"
-            f"<b>Rekomendasi:</b> Tetapkan batas maksimal porsi per merek saat pengadaan agar portofolio merek tetap terdiversifikasi."
+            "2. Konsentrasi Tiga Merek Teratas",
+            (
+                f"<b>Apa yang terjadi:</b> Tiga merek teratas menguasai {top3_pct:.1f}% dari seluruh unit terfilter.<br>"
+                f"<b>Bukti data:</b> {top3_desc} menyumbang {top3_sum:,} dari {total_units:,} unit.<br>"
+                f"<b>Mengapa terjadi:</b> Model populer mendominasi pencatatan pasar sekunder pada dataset sumber.<br>"
+                f"<b>Dampak:</b> Risiko konsentrasi stok meningkat bila permintaan salah satu merek utama melambat.<br>"
+                f"<b>Rekomendasi:</b> Tetapkan batas porsi maksimal per merek saat pengadaan agar portofolio tetap terdiversifikasi."
+            ),
         ),
-    )
-with i3:
-    render_insight_card(
-        "3. Biaya BBM Petrol vs Diesel (2024)",
         (
-            f"<b>Apa yang terjadi:</b> Biaya BBM/km Diesel lebih rendah daripada Petrol, namun estimasi biaya tahunannya berbeda arah.<br>"
-            f"<b>Bukti data:</b> Rata-rata biaya/km Petrol {p_km_txt} ({p_yr_txt}) vs Diesel {d_km_txt} ({d_yr_txt}).<br>"
-            f"<b>Mengapa terjadi:</b> Harga solar Indonesia 2024 (${dsl_2024:.4f}/L) lebih murah dari bensin (${gas_2024:.4f}/L), namun unit Diesel rata-rata menempuh jarak tahunan lebih panjang.<br>"
-            f"<b>Dampak:</b> Unit Diesel lebih ekonomis per km bagi pengguna mobilitas tinggi.<br>"
-            f"<b>Rekomendasi:</b> Gunakan perbandingan biaya/km ini sebagai nilai jual utama unit Diesel untuk pembeli berjarak tempuh tinggi."
+            "3. Biaya BBM Petrol vs Diesel (2024)",
+            (
+                f"<b>Apa yang terjadi:</b> Biaya/km Diesel lebih rendah dari Petrol, namun biaya tahunannya berbeda arah.<br>"
+                f"<b>Bukti data:</b> Petrol {p_km_txt} ({p_yr_txt}) vs Diesel {d_km_txt} ({d_yr_txt}).<br>"
+                f"<b>Mengapa terjadi:</b> Solar Indonesia 2024 (${dsl_2024:.4f}/L) lebih murah dari bensin (${gas_2024:.4f}/L), tetapi jarak tempuh tahunan Diesel lebih panjang.<br>"
+                f"<b>Dampak:</b> Unit Diesel lebih hemat per km bagi pembeli dengan mobilitas harian tinggi.<br>"
+                f"<b>Rekomendasi:</b> Tonjolkan keunggulan efisiensi biaya/km unit Diesel sebagai nilai jual utama segmen jarak jauh."
+            ),
         ),
-    )
+    ]
+)
 
 render_page_guides(
     kpi_rows=[
@@ -208,11 +216,11 @@ render_page_guides(
         },
         {
             "nama": "Estimasi Biaya BBM/km (2024)",
-            "satuan": "USD / km",
-            "definisi": "Rata-rata estimasi biaya bahan bakar per kilometer dari unit yang memiliki data efisiensi valid.",
-            "rumus": "AVG(harga_bbm_usd_per_liter / mileage_kmpl)",
+            "satuan": "Rp / km (konversi dari USD / km)",
+            "definisi": "Rata-rata estimasi biaya bahan bakar per kilometer dari unit yang memiliki data efisiensi valid, ditampilkan dalam Rupiah menggunakan kurs referensi BI 7 Desember 2026.",
+            "rumus": "AVG(harga_bbm_usd_per_liter / mileage_kmpl) * 18.509,08",
             "sumber": "mart_db.vw_mart_biaya_bbm_unit",
-            "interpretasi": "Nilai lebih rendah berarti konsumsi bahan bakar lebih hemat per km (CNG bernilai NULL).",
+            "interpretasi": "Nilai lebih rendah berarti konsumsi bahan bakar lebih hemat per km (CNG bernilai NULL; nilai USD asli pada Data Mart tidak berubah).",
         },
     ],
     chart_guides=[
@@ -230,8 +238,8 @@ render_page_guides(
         },
         {
             "judul": "Perbandingan Estimasi Biaya BBM/km (2024)",
-            "tampilan": "Rata-rata estimasi biaya per km antara Petrol dan Diesel di Indonesia.",
-            "sumbu_warna": "Sumbu Y dalam USD/km; hanya menghitung unit dengan data efisiensi tersedia (tidak mengubah NULL menjadi 0).",
+            "tampilan": "Rata-rata estimasi biaya per km antara Petrol dan Diesel di Indonesia dalam Rupiah (nilai USD asli tersedia pada hover).",
+            "sumbu_warna": "Sumbu Y dalam Rp/km berdasarkan kurs referensi 7 Desember 2026; hanya menghitung unit dengan data efisiensi tersedia (tidak mengubah NULL menjadi 0).",
             "catatan": "Unit CNG tidak ditampilkan pada batang karena harga sumber CNG tidak tersedia.",
         },
     ],

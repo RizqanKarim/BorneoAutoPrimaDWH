@@ -14,7 +14,8 @@ if str(PROJECT_ROOT) not in sys.path:
 from dashboard.components.kpi_cards import inject_theme_css, render_sidebar_source_panel
 from dashboard.db_reader import safe_load_all_marts
 
-LOGO_PATH = Path(__file__).resolve().parent / "assets" / "bap_logo.svg"
+LOGO_DARK_PATH = Path(__file__).resolve().parent / "assets" / "bap_logo.svg"
+LOGO_LIGHT_PATH = Path(__file__).resolve().parent / "assets" / "bap_logo_light.svg"
 
 st.set_page_config(
     page_title="Borneo Auto Prima — BI Dashboard",
@@ -25,8 +26,13 @@ st.set_page_config(
 
 inject_theme_css()
 
-if LOGO_PATH.is_file():
-    st.logo(str(LOGO_PATH), size="large")
+if LOGO_DARK_PATH.is_file():
+    st.logo(
+        str(LOGO_DARK_PATH),
+        size="large",
+        icon_image=str(LOGO_LIGHT_PATH) if LOGO_LIGHT_PATH.is_file() else None,
+        icon_size="large",
+    )
 
 pg = st.navigation(
     [

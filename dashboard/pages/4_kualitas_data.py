@@ -123,9 +123,9 @@ with v3:
     valid_biaya_cnt = total_biaya - total_biaya_null
     avail_df = pd.DataFrame(
         [
-            {"Kategori": "Biaya BBM Tersedia (Petrol & Diesel)", "Jumlah Baris": valid_biaya_cnt},
-            {"Kategori": "NULL — Petrol/Diesel (Mileage NULL)", "Jumlah Baris": mileage_biaya_null},
-            {"Kategori": "NULL — CNG (Harga Sumber Tidak Ada)", "Jumlah Baris": cng_biaya_null},
+            {"Kategori": "Tersedia (Petrol & Diesel)", "Jumlah Baris": valid_biaya_cnt},
+            {"Kategori": "NULL (Mileage NULL)", "Jumlah Baris": mileage_biaya_null},
+            {"Kategori": "NULL (CNG Tanpa Harga)", "Jumlah Baris": cng_biaya_null},
         ]
     )
     fig_av = px.bar(
@@ -136,9 +136,18 @@ with v3:
         color="Kategori",
         color_discrete_sequence=[PALETTE["forest_green"], PALETTE["copper"], "#8A929B"],
     )
-    fig_av.update_traces(textposition="outside", cliponaxis=False)
+    fig_av.update_traces(width=0.48, textposition="outside", cliponaxis=False)
+    fig_av.update_layout(showlegend=False)
     fig_av.update_yaxes(range=[0, int(avail_df["Jumlah Baris"].max()) * 1.18])
-    st.plotly_chart(_apply_layout(fig_av, "Ketersediaan Estimasi Biaya BBM (7.381 Baris)", height=380), width="stretch")
+    st.plotly_chart(
+        _apply_layout(
+            fig_av,
+            "Ketersediaan Estimasi Biaya BBM (7.381 Baris)",
+            height=380,
+            margin={"l": 55, "r": 25, "t": 55, "b": 60},
+        ),
+        width="stretch",
+    )
 
 with v4:
     cov_df = (

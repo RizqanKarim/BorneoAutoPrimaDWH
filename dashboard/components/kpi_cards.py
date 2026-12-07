@@ -5,6 +5,28 @@ from __future__ import annotations
 import html
 import streamlit as st
 
+# Konfigurasi terpusat kurs referensi tampilan USD -> IDR (tidak mengubah data sumber USD)
+USD_TO_IDR_RATE: float = 18509.08
+USD_TO_IDR_SOURCE: str = "Kurs Transaksi Bank Indonesia"
+USD_TO_IDR_DATE: str = "7 Desember 2026"
+USD_TO_IDR_NOTE: str = (
+    f"Konversi tampilan menggunakan kurs referensi tetap Rp{USD_TO_IDR_RATE:,.2f}/USD "
+    f"({USD_TO_IDR_SOURCE}, {USD_TO_IDR_DATE}), bukan kurs historis pada tahun data."
+).replace(",", "_").replace(".", ",").replace("_", ".")
+
+
+def usd_to_idr(usd_value: float) -> float:
+    """Convert a USD display value to IDR using the centralized reference rate."""
+    return float(usd_value) * USD_TO_IDR_RATE
+
+
+def format_idr(idr_value: float, decimals: int = 0) -> str:
+    """Format an IDR numeric value consistently using Indonesian dot/comma separators."""
+    formatted = f"{idr_value:,.{decimals}f}"
+    # Swap US (, / .) separators to Indonesian (. / ,)
+    formatted = formatted.replace(",", "_").replace(".", ",").replace("_", ".")
+    return f"Rp{formatted}"
+
 PALETTE = {
     "graphite": "#202A33",
     "forest_green": "#176B5B",
@@ -51,8 +73,36 @@ def inject_theme_css() -> None:
         section[data-testid="stSidebar"] h3,
         section[data-testid="stSidebar"] p,
         section[data-testid="stSidebar"] label,
-        section[data-testid="stSidebar"] .stMarkdown {{
+        section[data-testid="stSidebar"] .stMarkdown,
+        section[data-testid="stSidebar"] [data-testid="stCaptionContainer"],
+        section[data-testid="stSidebar"] [data-testid="stTickBarMin"],
+        section[data-testid="stSidebar"] [data-testid="stTickBarMax"],
+        section[data-testid="stSidebar"] [data-testid="stThumbValue"],
+        section[data-testid="stSidebar"] [data-testid="stCheckbox"] label span,
+        section[data-testid="stSidebar"] [data-testid="stExpander"] summary,
+        section[data-testid="stSidebar"] [data-testid="stExpander"] summary span,
+        section[data-testid="stSidebar"] [data-testid="stExpander"] summary svg {{
             color: #F5F3EE !important;
+        }}
+        section[data-testid="stSidebar"] [data-testid="stExpander"] {{
+            background-color: rgba(255, 255, 255, 0.04);
+            border: 1px solid #33414E;
+            border-radius: 8px;
+            margin-top: 0.45rem;
+            margin-bottom: 0.45rem;
+        }}
+        section[data-testid="stSidebar"] .stSlider,
+        section[data-testid="stSidebar"] .stMultiSelect,
+        section[data-testid="stSidebar"] .stSelectbox,
+        section[data-testid="stSidebar"] .stCheckbox {{
+            margin-bottom: 0.4rem;
+        }}
+        section[data-testid="stSidebar"] button[data-testid="stSidebarCollapseButton"],
+        [data-testid="collapsedControl"] button,
+        [data-testid="stExpandSidebarButton"] {{
+            color: #FFFFFF !important;
+            background-color: rgba(23, 107, 91, 0.85) !important;
+            border-radius: 8px !important;
         }}
         section[data-testid="stSidebar"] [data-testid="stSidebarNav"] a {{
             color: #E2DFD7 !important;
@@ -83,16 +133,23 @@ def inject_theme_css() -> None:
             color: #FFFFFF !important;
         }}
         section[data-testid="stSidebar"] [data-testid="stLogo"] {{
-            height: 52px !important;
-            max-height: 56px !important;
+            height: 60px !important;
+            max-height: 64px !important;
+            width: auto !important;
+            max-width: 100% !important;
+            object-fit: contain;
+        }}
+        header[data-testid="stHeader"] [data-testid="stLogo"] {{
+            height: 44px !important;
+            max-height: 48px !important;
             width: auto !important;
             max-width: 100% !important;
             object-fit: contain;
         }}
         section[data-testid="stSidebar"] [data-testid="stSidebarHeader"] {{
             height: auto !important;
-            min-height: 68px !important;
-            padding: 0.75rem 1rem 0.85rem 1rem !important;
+            min-height: 76px !important;
+            padding: 0.85rem 1rem 0.9rem 1rem !important;
             border-bottom: 1px solid #33414E;
             margin-bottom: 0.65rem !important;
         }}
@@ -156,12 +213,13 @@ def inject_theme_css() -> None:
             margin: 0;
             font-size: 1.6rem;
             font-weight: 700;
-            color: {PALETTE["white"]};
+            color: #FFFFFF !important;
+            text-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
         }}
         .bap-hero p {{
             margin: 0.3rem 0 0 0;
             font-size: 0.92rem;
-            color: #DCE5E9;
+            color: #E2EAEF !important;
             max-width: 78%;
         }}
         .bap-hero-top {{
@@ -172,8 +230,8 @@ def inject_theme_css() -> None:
         }}
         .bap-hero-update {{
             text-align: right;
-            background-color: rgba(32, 42, 51, 0.55);
-            border: 1px solid rgba(255, 255, 255, 0.18);
+            background-color: rgba(32, 42, 51, 0.65);
+            border: 1px solid rgba(255, 255, 255, 0.22);
             border-radius: 8px;
             padding: 0.4rem 0.75rem;
             flex-shrink: 0;
@@ -184,12 +242,12 @@ def inject_theme_css() -> None:
             font-size: 0.68rem;
             text-transform: uppercase;
             letter-spacing: 0.04em;
-            color: #C47A44;
+            color: #F6C39A !important;
             font-weight: 700;
         }}
         .bap-hero-update-val {{
             font-size: 0.82rem;
-            color: #FFFFFF;
+            color: #FFFFFF !important;
             font-weight: 600;
         }}
         .bap-source-panel {{
@@ -216,11 +274,12 @@ def inject_theme_css() -> None:
             border-radius: 10px;
             padding: 0.95rem 1.05rem;
             box-shadow: 0 1px 4px rgba(32, 42, 51, 0.05);
-            min-height: 126px;
+            min-height: 146px;
+            height: 100%;
             display: flex;
             flex-direction: column;
             justify-content: space-between;
-            margin-bottom: 0.65rem;
+            margin-bottom: 0.7rem;
         }}
         .bap-kpi-card.accent-copper {{
             border-top-color: {PALETTE["copper"]};
@@ -230,16 +289,18 @@ def inject_theme_css() -> None:
         }}
         .bap-kpi-top {{
             display: flex;
-            align-items: center;
+            align-items: flex-start;
             justify-content: space-between;
             gap: 0.5rem;
         }}
         .bap-kpi-label {{
-            font-size: 0.76rem;
+            font-size: 0.75rem;
             font-weight: 700;
             text-transform: uppercase;
             letter-spacing: 0.03em;
             color: {PALETTE["slate_gray"]};
+            min-height: 2.1em;
+            line-height: 1.25;
         }}
         .bap-kpi-icon {{
             width: 34px;
@@ -261,17 +322,20 @@ def inject_theme_css() -> None:
             color: {FUEL_COLORS["Petrol"]};
         }}
         .bap-kpi-value {{
-            font-size: 1.48rem;
+            font-size: clamp(1.18rem, 1.45vw, 1.44rem);
             font-weight: 700;
             color: {PALETTE["graphite"]};
             line-height: 1.2;
             margin-top: 0.35rem;
-            white-space: nowrap;
+            white-space: normal;
+            word-break: break-word;
         }}
         .bap-kpi-sub {{
             font-size: 0.78rem;
             color: {PALETTE["slate_gray"]};
             margin-top: 0.35rem;
+            min-height: 2.3em;
+            line-height: 1.3;
         }}
         /* Section Containers & Insight Boxes */
         .bap-section-banner {{
@@ -285,16 +349,42 @@ def inject_theme_css() -> None:
         .bap-section-banner.copper {{
             border-left-color: {PALETTE["copper"]};
         }}
+        .bap-insight-grid {{
+            display: grid;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: 1rem;
+            align-items: stretch;
+            margin-bottom: 0.75rem;
+        }}
+        @media (max-width: 992px) {{
+            .bap-insight-grid {{
+                grid-template-columns: 1fr;
+            }}
+        }}
         .bap-insight-card {{
             background-color: {PALETTE["white"]};
             border: 1px solid {PALETTE["border"]};
             border-left: 4px solid {PALETTE["forest_green"]};
             border-radius: 8px;
-            padding: 0.9rem 1.1rem;
+            padding: 1rem 1.15rem;
             font-size: 0.87rem;
             color: {PALETTE["graphite"]};
-            margin-bottom: 0.65rem;
-            line-height: 1.5;
+            margin-bottom: 0;
+            line-height: 1.55;
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            justify-content: flex-start;
+            gap: 0.45rem;
+            box-sizing: border-box;
+        }}
+        .bap-insight-title {{
+            font-size: 0.94rem;
+            font-weight: 700;
+            color: {PALETTE["graphite"]};
+            border-bottom: 1px solid {PALETTE["border"]};
+            padding-bottom: 0.35rem;
+            margin-bottom: 0.2rem;
         }}
         .bap-short-note {{
             font-size: 0.82rem;
@@ -364,7 +454,7 @@ def render_sidebar_source_panel(
             </div>
             {body}
             <div style="margin-top:6px; padding-top:5px; border-top:1px solid #33414E; color:#94A3B8; font-size:0.72rem; font-weight:600;">
-                Dashboard BI v1.0
+                Dashboard BI v2.0
             </div>
         </div>
         """,
@@ -444,11 +534,20 @@ def render_section_banner(title: str, subtitle: str, accent: str = "green") -> N
 
 
 def render_insight_card(title: str, body_html: str) -> None:
-    """Render structured insight & recommendation card."""
+    """Render structured insight & recommendation card with consistent styling."""
     st.markdown(
-        f'<div class="bap-insight-card"><strong>{html.escape(title)}</strong><br>{body_html}</div>',
+        f'<div class="bap-insight-card"><div class="bap-insight-title">{html.escape(title)}</div><div>{body_html}</div></div>',
         unsafe_allow_html=True,
     )
+
+
+def render_insight_grid(cards: list[tuple[str, str]]) -> None:
+    """Render multiple insight cards inside a CSS Grid with align-items: stretch for equal height."""
+    items_html = "".join(
+        f'<div class="bap-insight-card"><div class="bap-insight-title">{html.escape(title)}</div><div>{body_html}</div></div>'
+        for title, body_html in cards
+    )
+    st.markdown(f'<div class="bap-insight-grid">{items_html}</div>', unsafe_allow_html=True)
 
 
 def render_short_note(text: str) -> None:
